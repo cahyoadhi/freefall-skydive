@@ -59,7 +59,7 @@ from .telemetry import Telemetry
 
 SETTINGS_PATH = Path.home() / ".freefall" / "skydive-ui.json"
 DEFAULT_SETTINGS: dict[str, Any] = {
-    "provider": "chatgpt:gpt-6.1-terra",
+    "provider": "chatgpt:default",
     "live_provider": "chatgpt-live:default",
     "decider": "local",
     "mode": "drive",  # dry-run | drive | guide
@@ -133,6 +133,109 @@ def detect_environment() -> dict[str, Any]:
         "codex_status": codex_status,
         "displays": displays,
     }
+
+
+def _list_open_windows_win32() -> list[tuple[int, str, str]]:
+    """Return visible top-level non-Skydive windows on Windows as (hwnd, title, exe_stem)."""
+    if sys.platform != "win32":
+        return []
+    try:
+        import ctypes
+        import ctypes.wintypes as wt
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        results: list[tuple[int, str, str]] = []
+
+        @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+        def enum_cb(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            title = buf.value.strip()
+            if not title or title in ("Program Manager", "Freefall Skydive", "Freefall Skydive Overlay"):
+                return True
+            pid = wt.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            exe_stem = ""
+            hproc = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if hproc:
+                try:
+                    pbuf = ctypes.create_unicode_buffer(512)
+                    plen = wt.DWORD(512)
+                    if kernel32.QueryFullProcessImageNameW(hproc, 0, pbuf, ctypes.byref(plen)):
+                        exe_stem = Path(pbuf.value).stem.lower()
+                finally:
+                    kernel32.CloseHandle(hproc)
+            if exe_stem == "electron":
+                return True
+            results.append((int(hwnd), title, exe_stem))
+            return True
+
+        user32.EnumWindows(enum_cb, 0)
+        return results
+    except Exception:
+        return []
+
+
+def _focus_window_win32(hwnd: int) -> bool:
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+        # Brief Alt tap unlocks SetForegroundWindow when called from a background process
+        user32.keybd_event(0x12, 0, 0, 0)
+        user32.keybd_event(0x12, 0, 2, 0)
+        return bool(user32.SetForegroundWindow(hwnd))
+    except Exception:
+        return False
+
+
+def _focus_existing_app_win32(target: str) -> str | None:
+    """If a visible window matches `target` (e.g. 'chrome', 'google chrome', 'excel'), focus it."""
+    q = target.strip().lower()
+    if not q:
+        return None
+    aliases = {
+        "google chrome": ("chrome", "google chrome"),
+        "chrome": ("chrome", "google chrome"),
+        "edge": ("msedge", "microsoft edge"),
+        "microsoft edge": ("msedge", "microsoft edge"),
+        "firefox": ("firefox", "mozilla firefox"),
+        "excel": ("excel", "microsoft excel"),
+        "word": ("winword", "microsoft word"),
+        "notepad": ("notepad",),
+        "explorer": ("explorer", "file explorer"),
+        "vscode": ("code", "visual studio code"),
+        "vs code": ("code", "visual studio code"),
+    }
+    terms = aliases.get(q, (q,))
+    for hwnd, title, exe_stem in _list_open_windows_win32():
+        tl = title.lower()
+        if any(t == exe_stem or t in exe_stem or t in tl for t in terms):
+            if _focus_window_win32(hwnd):
+                return title
+    return None
+
+
+def _focus_top_desktop_window() -> str | None:
+    """Return keyboard focus to the topmost real desktop app behind the Skydive bar."""
+    if sys.platform != "win32":
+        return None
+    wins = _list_open_windows_win32()
+    if wins:
+        hwnd, title, _ = wins[0]
+        if _focus_window_win32(hwnd):
+            return title
+    return None
 
 
 def _display_point(cmd: Command, mapping: Mapping | None) -> tuple[float, float] | None:
@@ -244,15 +347,21 @@ class ObservableExecutor(Executor):
                     webbrowser.open(target)
                     res.opened_kind = "url"
                 elif sys.platform == "win32":
-                    os.startfile(target)  # type: ignore[attr-defined]
-                    res.opened_kind = "app"
+                    focused = _focus_existing_app_win32(target)
+                    if focused:
+                        res.opened_kind = "app"
+                        res.opened_app = focused
+                    else:
+                        os.startfile(target)  # type: ignore[attr-defined]
+                        res.opened_kind = "app"
                 elif sys.platform == "darwin":
                     subprocess.Popen(["open", "-a", target], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     res.opened_kind = "app"
                 else:
                     subprocess.Popen(["xdg-open", target], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     res.opened_kind = "app"
-                res.opened_app = target
+                if not res.opened_app:
+                    res.opened_app = target
                 res.injected = True
                 res.posted_t = self.clock.now()
             except Exception as exc:
@@ -316,14 +425,14 @@ class SkydiveBridge:
     def _build_config(self) -> Config:
         cfg = load_config()
         s = self.settings
-        cfg.provider = str(s.get("provider") or "chatgpt:gpt-6.1-terra")
+        cfg.provider = str(s.get("provider") or "chatgpt:default")
         cfg.decider = str(s.get("decider") or "local")
         cfg.stt_language = str(s.get("language") or "")
         cfg.confirmations = (not bool(s.get("yolo_mode", True))) and bool(s.get("confirm_risky", False))
         if s.get("speed", "fast") == "fast":
             cfg.fps = max(cfg.fps, 8.0)
-            cfg.max_edge = min(cfg.max_edge, 1024)
-            cfg.jpeg_quality = min(cfg.jpeg_quality, 62)
+            cfg.max_edge = min(cfg.max_edge, 1280)
+            cfg.jpeg_quality = max(cfg.jpeg_quality, 72)
             cfg.app_response_timeout_s = min(cfg.app_response_timeout_s, 0.75)
         if s.get("openai_api_key"):
             cfg.openai_api_key = str(s["openai_api_key"])
@@ -495,9 +604,22 @@ class SkydiveBridge:
                     language=cfg.stt_language,
                     dry_run=not live_input,
                     guide=mode == "guide",
+                    app_client=True,
                     verify_done=False if cfg.decider == "local" else True,
                     show_events=True,
                 ),
+            )
+
+            open_wins = _list_open_windows_win32()[:12]
+            if open_wins:
+                win_list = ", ".join(f"{t[:40]} ({e})" if e else t[:40] for _, t, e in open_wins)
+                brain.hints.append(f"Already open windows (frontmost first): {win_list}")
+            brain.hints.append(
+                "Rules for speed and accuracy: "
+                "(1) If an app like Chrome or Excel is ALREADY open/visible, NEVER launch a duplicate window or press Win+search — "
+                "use `open \"Chrome\"` to focus the existing window, or click its address bar / press ctrl+t for a new tab. "
+                "(2) To open a website URL in an already-open Chrome, click the Chrome address bar directly (or focus Chrome then ctrl+t), type the URL, and press enter. "
+                "(3) Keep waits short (wait 600 to wait 1500 max; never wait 5000)."
             )
 
             started_at = time.monotonic()
@@ -516,6 +638,8 @@ class SkydiveBridge:
 
             if live_input:
                 await self.send("bar.blur")
+                await asyncio.sleep(0.06)
+                _focus_top_desktop_window()
             await self.send("state", state="acting", mode=mode, task=text, provider=provider.name)
             result = await brain.run(text)
             summary = redact(str(getattr(result, "summary", "") or getattr(result, "error", "") or getattr(result, "stuck_reason", "") or "Done")).strip()

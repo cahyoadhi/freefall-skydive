@@ -9,7 +9,7 @@ const state = {
   runState: 'idle', // idle | thinking | acting | paused
   liveState: 'disconnected', // disconnected | connecting | connected
   settings: {
-    provider: 'chatgpt:gpt-6.1-terra',
+    provider: 'chatgpt:default',
     mode: 'drive',
     speed: 'fast',
     language: '',
@@ -131,7 +131,7 @@ function renderRunState() {
 
 function applySettingsToForm() {
   const s = state.settings;
-  els.selProvider.value = s.provider || 'chatgpt:gpt-6.1-terra';
+  els.selProvider.value = s.provider || 'chatgpt:default';
   els.selLanguage.value = s.language || '';
   els.chkYolo.checked = s.yolo_mode !== false;
   document.querySelectorAll('.seg-btn').forEach((b) => {

@@ -23,7 +23,7 @@ Just paste this into Claude Code / Codex / Antigravity on your MacBook:
 > Clone `https://github.com/cahyoadhi/freefall-skydive`, run `./install-mac.sh`, verify `codex login status` shows ChatGPT, and launch `Freefall Skydive.app`.
 
 ## Default Configuration
-- **Model:** `chatgpt:gpt-6.1-terra` (OpenAI's fast vision & computer-use model on your ChatGPT plan, zero API key, pre-warmed at startup). You can switch to `chatgpt:gpt-6-luna` (ultra-fast) or `chatgpt:default` (GPT-6.3 Astra) in Settings.
-- **Mode:** `Drive` + **YOLO mode ON** (no confirmation popups) + **Action speed: Fast** (`1024px` frames, fast settle, smooth cursor glide).
+- **Model:** `chatgpt:default` (**GPT-6.3 Astra**, smartest & pre-warmed at startup, zero API key). You can switch to `chatgpt:gpt-6.1-terra` or `chatgpt:gpt-6-luna` in Settings.
+- **Mode:** `Drive` + **YOLO mode ON** (no confirmation popups) + **Action speed: Fast** (sharp `1280px` frames, smart existing-window focus so it reuses open Chrome/apps instead of spawning duplicates, fast settle, smooth cursor glide).
 - **Live Voice:** Click the waveform button to talk via Codex WebRTC `v3` using your ChatGPT login (works identically on macOS and Windows via Electron's Chromium WebRTC).
 - **Shortcuts:** `Option+Space` (macOS) / `Alt+Space` (Windows) to summon · **`Esc` ×2** emergency stop · Moving your mouse immediately pauses.
