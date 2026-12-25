@@ -7,26 +7,32 @@
   <link rel="stylesheet" href="overlay.css" />
 </head>
 <body>
-  <!-- Subtle screen-edge active frame glow (like Skydive live screen share) -->
   <div id="edge-glow" class="edge-glow"></div>
 
-  <!-- On-screen drawings & annotations SVG layer -->
-  <svg id="draw-layer" class="draw-layer" xmlns="http://www.w3.org/2000/svg"></svg>
+  <!-- On-screen drawings & annotations SVG layer with crisp arrowhead defs -->
+  <svg id="draw-layer" class="draw-layer" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="nimbus-arrow" markerWidth="10" markerHeight="10" refX="7" refY="3.5" orient="auto">
+        <polygon points="0 0, 8 3.5, 0 7" fill="#A78BFA" />
+      </marker>
+    </defs>
+    <g id="draw-content"></g>
+  </svg>
 
-  <!-- Floating answer / action badges -->
+  <!-- Floating Guide labels & step badges -->
   <div id="badge-layer" class="badge-layer"></div>
 
-  <!-- Animated AI Virtual Cursor -->
+  <!-- Smooth Cursor Trail Pool -->
+  <div id="trail-layer" class="trail-layer"></div>
+
+  <!-- Animated Nimbus AI Virtual Cursor -->
   <div id="ai-cursor" class="ai-cursor hidden">
     <svg class="cursor-svg" viewBox="0 0 28 28" fill="none">
-      <path d="M5.5 3.5L22.5 12.6L14.3 15.1L11.2 23.2L5.5 3.5Z" fill="#10A37F" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M5.5 3.5L22.5 12.6L14.3 15.1L11.2 23.2L5.5 3.5Z" fill="#38BDF8" stroke="#FFFFFF" stroke-width="1.9" stroke-linejoin="round"/>
     </svg>
-    <div id="cursor-tag" class="cursor-tag">Skydive</div>
   </div>
 
-  <!-- Click Ripple Pool -->
   <div id="ripple-layer" class="ripple-layer"></div>
-
   <script src="overlay.js"></script>
 </body>
 </html>

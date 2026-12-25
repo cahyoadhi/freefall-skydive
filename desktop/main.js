@@ -22,21 +22,15 @@ const BAR_WIDTH = 640;
 const BAR_COLLAPSED_HEIGHT = 122;
 
 function resolvePythonBin() {
+  if (process.env.NIMBUS_PYTHON && fs.existsSync(process.env.NIMBUS_PYTHON)) {
+    return process.env.NIMBUS_PYTHON;
+  }
   if (process.env.FREEFALL_PYTHON && fs.existsSync(process.env.FREEFALL_PYTHON)) {
     return process.env.FREEFALL_PYTHON;
   }
   const candidates = isWin
-    ? [
-        path.join(REPO_ROOT, '.venv', 'Scripts', 'python.exe'),
-        'python.exe',
-        'python',
-      ]
-    : [
-        path.join(REPO_ROOT, '.venv', 'bin', 'python'),
-        path.join(REPO_ROOT, '.venv', 'bin', 'python3'),
-        'python3',
-        'python',
-      ];
+    ? [path.join(REPO_ROOT, '.venv', 'Scripts', 'python.exe'), 'python.exe', 'python']
+    : [path.join(REPO_ROOT, '.venv', 'bin', 'python'), path.join(REPO_ROOT, '.venv', 'bin', 'python3'), 'python3', 'python'];
   for (const c of candidates) {
     if (path.isAbsolute(c)) {
       if (fs.existsSync(c)) return c;
@@ -53,10 +47,10 @@ function startBridge() {
     const env = {
       ...process.env,
       PYTHONUNBUFFERED: '1',
-      FREEFALL_SKYDIVE_TOKEN: sessionToken,
+      NIMBUS_TOKEN: sessionToken,
       PYTHONPATH: path.join(REPO_ROOT, 'src') + (process.env.PYTHONPATH ? path.delimiter + process.env.PYTHONPATH : ''),
     };
-    bridgeProc = spawn(py, ['-m', 'freefall.skydive_bridge', '--port', '0', '--token', sessionToken], {
+    bridgeProc = spawn(py, ['-m', 'freefall.nimbus_bridge', '--port', '0', '--token', sessionToken], {
       cwd: REPO_ROOT,
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -68,7 +62,7 @@ function startBridge() {
     const timer = setTimeout(() => {
       if (!settled) {
         settled = true;
-        reject(new Error('Skydive bridge timed out starting: ' + stderrBuf.slice(-400)));
+        reject(new Error('Nimbus bridge timed out starting: ' + stderrBuf.slice(-400)));
       }
     }, 15000);
 
@@ -86,13 +80,13 @@ function startBridge() {
             clearTimeout(timer);
             bridgeInfo = {
               port: parsed.port,
-              wsUrl: `ws://127.0.0.1:${parsed.port}/skydive?token=${sessionToken}`,
+              wsUrl: `ws://127.0.0.1:${parsed.port}/nimbus?token=${sessionToken}`,
               platform: process.platform,
             };
             resolve(bridgeInfo);
           }
         } catch {
-          // ignore non-json stdout lines
+          // ignore non-json stdout
         }
       }
     });
@@ -101,7 +95,7 @@ function startBridge() {
       const txt = chunk.toString('utf8');
       stderrBuf += txt;
       if (process.argv.includes('--dev')) {
-        process.stderr.write('[bridge] ' + txt);
+        process.stderr.write('[nimbus] ' + txt);
       }
     });
 
@@ -109,7 +103,7 @@ function startBridge() {
       if (!settled) {
         settled = true;
         clearTimeout(timer);
-        reject(new Error(`Skydive bridge exited (${code}): ${stderrBuf.slice(-400)}`));
+        reject(new Error(`Nimbus bridge exited (${code}): ${stderrBuf.slice(-400)}`));
       }
       bridgeProc = null;
     });
@@ -178,7 +172,7 @@ function createBarWindow() {
     minimizable: false,
     skipTaskbar: false,
     alwaysOnTop: true,
-    icon: path.join(__dirname, isWin ? 'skydive.ico' : 'skydive.png'),
+    icon: path.join(__dirname, isWin ? 'nimbus.ico' : 'nimbus.png'),
     backgroundColor: '#00000000',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -203,37 +197,34 @@ function createBarWindow() {
 }
 
 function createTray() {
-  const iconPath = path.join(__dirname, 'skydive.png');
+  const iconPath = path.join(__dirname, 'nimbus.png');
   const icon = fs.existsSync(iconPath)
     ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 })
     : nativeImage.createEmpty();
   tray = new Tray(icon);
-  tray.setToolTip('Freefall Skydive');
+  tray.setToolTip('Nimbus');
 
-  const updateMenu = () => {
-    const menu = Menu.buildFromTemplate([
-      {
-        label: barWindow && barWindow.isVisible() ? 'Hide Skydive Bar' : 'Show Skydive Bar',
-        click: () => toggleBarVisibility(),
+  const menu = Menu.buildFromTemplate([
+    {
+      label: 'Toggle Nimbus Bar',
+      click: () => toggleBarVisibility(),
+    },
+    {
+      label: 'Emergency Stop (Esc ×2)',
+      click: () => {
+        if (barWindow) barWindow.webContents.send('hotkey:stop');
       },
-      {
-        label: 'Emergency Stop (Esc ×2)',
-        click: () => {
-          if (barWindow) barWindow.webContents.send('hotkey:stop');
-        },
+    },
+    { type: 'separator' },
+    {
+      label: 'Quit Nimbus',
+      click: () => {
+        isQuitting = true;
+        app.quit();
       },
-      { type: 'separator' },
-      {
-        label: 'Quit Freefall Skydive',
-        click: () => {
-          isQuitting = true;
-          app.quit();
-        },
-      },
-    ]);
-    tray.setContextMenu(menu);
-  };
-  updateMenu();
+    },
+  ]);
+  tray.setContextMenu(menu);
   tray.on('click', () => toggleBarVisibility());
 }
 
@@ -253,23 +244,17 @@ function registerShortcuts() {
   try {
     globalShortcut.register(summonKey, () => {
       if (!barWindow) return;
-      if (!barWindow.isVisible()) {
-        barWindow.show();
-      }
+      if (!barWindow.isVisible()) barWindow.show();
       barWindow.focus();
       barWindow.webContents.send('bar:focus-input');
     });
-  } catch {
-    // fallback if OS claims shortcut
-  }
+  } catch {}
 
   try {
     globalShortcut.register('CommandOrControl+Shift+X', () => {
       if (barWindow) barWindow.webContents.send('hotkey:stop');
     });
-  } catch {
-    // ignore
-  }
+  } catch {}
 }
 
 function setupIpc() {
@@ -278,8 +263,8 @@ function setupIpc() {
   ipcMain.on('bar:resize', (_ev, { width, height }) => {
     if (!barWindow || barWindow.isDestroyed()) return;
     const bounds = barWindow.getBounds();
-    const newW = Math.max(420, Math.min(720, Math.round(width || BAR_WIDTH)));
-    const newH = Math.max(88, Math.min(680, Math.round(height || BAR_COLLAPSED_HEIGHT)));
+    const newW = Math.max(440, Math.min(720, Math.round(width || BAR_WIDTH)));
+    const newH = Math.max(96, Math.min(680, Math.round(height || BAR_COLLAPSED_HEIGHT)));
     const bottomAnchor = bounds.y + bounds.height;
     const primary = screen.getDisplayMatching(bounds).workArea;
     const newY = Math.max(primary.y + 12, bottomAnchor - newH);
@@ -289,13 +274,11 @@ function setupIpc() {
   });
 
   ipcMain.on('bar:blur', () => {
-    if (barWindow && !barWindow.isDestroyed()) {
-      barWindow.blur();
-    }
+    if (barWindow && !barWindow.isDestroyed()) barWindow.blur();
   });
 
   ipcMain.on('bar:hide', () => {
-    if (barWindow) barWindow.hide();
+    if (barWindow && !barWindow.isDestroyed()) barWindow.hide();
   });
 
   ipcMain.on('bar:quit', () => {
@@ -323,13 +306,8 @@ function setupIpc() {
 }
 
 app.whenReady().then(async () => {
-  // Allow microphone for WebRTC inside our trusted local renderer
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-    if (permission === 'media' || permission === 'audioCapture') {
-      callback(true);
-    } else {
-      callback(false);
-    }
+    callback(permission === 'media' || permission === 'audioCapture');
   });
 
   setupIpc();
@@ -337,7 +315,7 @@ app.whenReady().then(async () => {
   try {
     await startBridge();
   } catch (err) {
-    console.error('[skydive] bridge start failed:', err.message);
+    console.error('[nimbus] bridge start failed:', err.message);
     bridgeInfo = { error: err.message, platform: process.platform };
   }
 
@@ -346,7 +324,6 @@ app.whenReady().then(async () => {
   createTray();
   registerShortcuts();
 
-  // Optional automated screenshot capture mode for visual verification (--capture-out <path>)
   const capIdx = process.argv.indexOf('--capture-out');
   if (capIdx !== -1 && process.argv[capIdx + 1]) {
     const outPath = process.argv[capIdx + 1];
@@ -356,7 +333,7 @@ app.whenReady().then(async () => {
       try {
         if (panel && barWindow) {
           await barWindow.webContents.executeJavaScript(`window.__capturePanel && window.__capturePanel(${JSON.stringify(panel)})`);
-          await new Promise((r) => setTimeout(r, 450));
+          await new Promise((r) => setTimeout(r, 500));
         }
         const img = await barWindow.webContents.capturePage();
         fs.writeFileSync(outPath, img.toPNG());
@@ -385,11 +362,7 @@ app.on('before-quit', () => {
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   if (bridgeProc) {
-    try {
-      bridgeProc.kill();
-    } catch {
-      // ignore
-    }
+    try { bridgeProc.kill(); } catch {}
   }
 });
 

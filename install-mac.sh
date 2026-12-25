@@ -23,8 +23,8 @@ echo "==> [2/4] Installing Electron desktop UI..."
   fi
 )
 
-echo "==> [3/4] Installing macOS app launcher in ~/Applications/Freefall Skydive.app..."
-chmod +x "$REPO_DIR/start-skydive.sh" "$REPO_DIR/install-mac-app.sh"
+echo "==> [3/4] Installing macOS app launcher in ~/Applications/Nimbus.app..."
+chmod +x "$REPO_DIR/start-nimbus.sh" "$REPO_DIR/install-mac-app.sh"
 "$REPO_DIR/install-mac-app.sh"
 
 echo "==> [4/4] Checking Codex ChatGPT login..."
@@ -35,5 +35,5 @@ else
 fi
 
 echo ""
-echo "Done! Open 'Freefall Skydive' from Spotlight / ~/Applications, or run ./start-skydive.sh"
+echo "Done! Launch 'Nimbus' from Spotlight / ~/Applications, or run ./start-nimbus.sh"
 echo "On macOS, grant Screen Recording, Accessibility, and Microphone permission when prompted."

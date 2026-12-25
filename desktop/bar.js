@@ -1,7 +1,7 @@
 'use strict';
 
-const MODES = ['dry-run', 'drive', 'guide'];
-const MODE_LABELS = { 'dry-run': 'Dry-run', drive: 'Drive', guide: 'Guide' };
+const MODES = ['drive', 'guide', 'dry-run'];
+const MODE_LABELS = { drive: 'Drive', guide: 'Guide', 'dry-run': 'Dry-run' };
 
 const state = {
   ws: null,
@@ -35,7 +35,7 @@ const els = {
   shell: document.getElementById('shell'),
   pill: document.getElementById('pill'),
   btnVoice: document.getElementById('btn-voice'),
-  waveCanvas: document.getElementById('wave-canvas'),
+  orbCanvas: document.getElementById('orb-canvas'),
   promptInput: document.getElementById('prompt-input'),
   btnMode: document.getElementById('btn-mode'),
   modeLabel: document.getElementById('mode-label'),
@@ -47,6 +47,9 @@ const els = {
   activityDot: document.getElementById('activity-dot'),
   activityText: document.getElementById('activity-text'),
   activityMeta: document.getElementById('activity-meta'),
+  handoverStrip: document.getElementById('handover-strip'),
+  btnResume: document.getElementById('btn-resume'),
+  btnHandoverStop: document.getElementById('btn-handover-stop'),
   resultCard: document.getElementById('result-card'),
   resultDot: document.getElementById('result-dot'),
   resultTitle: document.getElementById('result-title'),
@@ -64,6 +67,7 @@ const els = {
   keyGemini: document.getElementById('key-gemini'),
   keyAnthropic: document.getElementById('key-anthropic'),
   keyOpenrouter: document.getElementById('key-openrouter'),
+  btnClearMem: document.getElementById('btn-clear-mem'),
   btnSaveSettings: document.getElementById('btn-save-settings'),
   btnQuit: document.getElementById('btn-quit'),
   envFootnote: document.getElementById('env-footnote'),
@@ -80,7 +84,7 @@ const els = {
 function syncWindowHeight() {
   requestAnimationFrame(() => {
     let visible = 0;
-    let total = 48; // top + bottom padding and soft shadow breathing room
+    let total = 48;
     for (const child of els.shell.children) {
       if (!child.classList.contains('hidden')) {
         total += Math.ceil(child.getBoundingClientRect().height);
@@ -88,7 +92,7 @@ function syncWindowHeight() {
       }
     }
     if (visible > 1) total += (visible - 1) * 8;
-    window.skydive.resizeBar(640, Math.max(106, total));
+    window.nimbus.resizeBar(640, Math.max(106, total));
   });
 }
 
@@ -108,6 +112,11 @@ function setActivity(text, kind = 'ok', meta = '') {
   els.activityText.textContent = text;
   els.activityMeta.textContent = meta;
   els.activityDot.className = 'status-dot' + (kind !== 'ok' ? ' ' + kind : '');
+  syncWindowHeight();
+}
+
+function setHandover(show) {
+  els.handoverStrip.classList.toggle('hidden', !show);
   syncWindowHeight();
 }
 
@@ -132,7 +141,7 @@ function hideResultCard() {
 }
 
 function renderMode() {
-  const m = state.settings.mode || 'dry-run';
+  const m = state.settings.mode || 'drive';
   els.btnMode.className = 'mode-pill ' + m;
   els.modeLabel.textContent = MODE_LABELS[m] || m;
 }
@@ -145,12 +154,11 @@ function renderRunState() {
   els.icoSend.classList.toggle('hidden', busy);
   els.icoStop.classList.toggle('hidden', !busy);
   els.btnAction.title = busy ? 'Stop (Esc ×2)' : 'Run (Enter)';
+  els.promptInput.placeholder = busy
+    ? 'Type to steer Nimbus mid-task…'
+    : 'Ask Nimbus anything on screen…';
 
-  els.btnVoice.classList.remove('connecting', 'connected');
-  if (state.liveState === 'connecting') els.btnVoice.classList.add('connecting');
-  if (state.liveState === 'connected') els.btnVoice.classList.add('connected');
-
-  window.skydive.sendOverlay({
+  window.nimbus.sendOverlay({
     type: 'border',
     active: busy || state.liveState === 'connected',
     mode: state.liveState === 'connected' ? 'live' : state.settings.mode,
@@ -175,7 +183,7 @@ function applySettingsToForm() {
 function renderEnv() {
   if (!state.env) return;
   const shortcut = state.env.platform === 'macos' ? '⌥Space' : 'Alt+Space';
-  els.envFootnote.textContent = `${shortcut} to summon · Esc ×2 emergency stop`;
+  els.envFootnote.textContent = `${shortcut} to summon · Esc ×2 stop`;
   if (state.env.codex_found && state.env.codex_status === 'chatgpt') {
     els.codexBadge.textContent = 'ChatGPT Plan · Codex Ready';
     els.codexBadge.className = 'auth-pill ok';
@@ -196,7 +204,7 @@ function showConfirm(data) {
   els.confirmReason.textContent = data.reason || 'This action requires your approval before running.';
   els.confirmCard.classList.remove('hidden');
 
-  const totalMs = (data.timeout_s || 15) * 1000;
+  const totalMs = (data.timeout_s || 20) * 1000;
   const started = performance.now();
   const tick = () => {
     const left = Math.max(0, totalMs - (performance.now() - started));
@@ -252,16 +260,11 @@ async function createWebRTCOffer() {
   await closeWebRTC();
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       video: false,
     });
     state.micStream = stream;
 
-    // Live audio analyser for the Skydive waveform
     state.audioCtx = new AudioContext();
     const src = state.audioCtx.createMediaStreamSource(stream);
     state.analyser = state.audioCtx.createAnalyser();
@@ -284,20 +287,16 @@ async function createWebRTCOffer() {
     state.dc = dc;
     dc.onmessage = (ev) => {
       try {
-        const parsed = JSON.parse(ev.data);
-        sendBridge('webrtc.event', { event: parsed });
+        sendBridge('webrtc.event', { event: JSON.parse(ev.data) });
       } catch {}
     };
     dc.onclose = () => {
-      if (state.liveState === 'connected') {
-        sendBridge('live.stop');
-      }
+      if (state.liveState === 'connected') sendBridge('live.stop');
     };
 
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
 
-    // Wait briefly for ICE gathering so SDP carries local candidates
     await new Promise((resolve) => {
       if (pc.iceGatheringState === 'complete') return resolve();
       const timeout = setTimeout(resolve, 1800);
@@ -331,64 +330,140 @@ function sendWebRTCEvent(ev) {
   }
 }
 
-// =================================================== Live Waveform Animation
-function startWaveformLoop() {
-  const ctx = els.waveCanvas.getContext('2d');
-  const bars = 5;
-  const w = els.waveCanvas.width;
-  const h = els.waveCanvas.height;
+// ============================================== Fluid Luminous Orb Renderer
+function startOrbLoop() {
+  const ctx = els.orbCanvas.getContext('2d');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const size = 40;
+  els.orbCanvas.width = size * dpr;
+  els.orbCanvas.height = size * dpr;
+  els.orbCanvas.style.width = size + 'px';
+  els.orbCanvas.style.height = size + 'px';
+  ctx.scale(dpr, dpr);
 
-  const draw = (t) => {
-    ctx.clearRect(0, 0, w, h);
-    let levels = [0.22, 0.42, 0.62, 0.42, 0.22];
+  const cx = size / 2;
+  const cy = size / 2;
 
+  const render = (now) => {
+    const t = now * 0.001;
+    ctx.clearRect(0, 0, size, size);
+
+    // Measure live microphone amplitude when connected
+    let amp = 0;
     if (state.liveState === 'connected' && state.analyser && state.waveData) {
       state.analyser.getByteFrequencyData(state.waveData);
-      levels = [];
-      for (let i = 0; i < bars; i++) {
-        const v = state.waveData[i * 2 + 1] / 255;
-        levels.push(Math.max(0.18, Math.min(1, v * 1.45 + 0.14 * Math.sin(t / 180 + i))));
-      }
-    } else if (state.liveState === 'connecting' || state.runState === 'thinking' || state.runState === 'acting') {
-      levels = [];
-      for (let i = 0; i < bars; i++) {
-        levels.push(0.28 + 0.48 * (0.5 + 0.5 * Math.sin(t / 160 + i * 0.9)));
-      }
+      let sum = 0;
+      for (let i = 1; i < 10; i++) sum += state.waveData[i];
+      amp = Math.min(1, sum / (9 * 175));
     }
 
-    const color =
-      state.liveState === 'connected'
-        ? '#10A37F'
-        : state.liveState === 'connecting'
-        ? '#F59E0B'
-        : state.runState === 'acting' || state.runState === 'thinking'
-        ? '#38BDF8'
-        : '#D1D5DF';
+    const busy = state.runState === 'thinking' || state.runState === 'acting';
+    const live = state.liveState === 'connected';
+    const connecting = state.liveState === 'connecting';
+    const paused = state.runState === 'paused';
 
-    ctx.fillStyle = color;
-    const barW = 2.6;
-    const gap = 3.2;
-    const totalW = bars * barW + (bars - 1) * gap;
-    const startX = (w - totalW) / 2;
+    const baseR = 16.5 + (live ? amp * 2.2 : busy ? Math.sin(t * 3.8) * 0.9 : Math.sin(t * 1.4) * 0.35);
 
-    for (let i = 0; i < bars; i++) {
-      const bh = Math.max(4, levels[i] * (h - 6));
-      const x = startX + i * (barW + gap);
-      const y = (h - bh) / 2;
+    // Soft outer halo when live or acting
+    if (live || busy || connecting) {
+      const halo = ctx.createRadialGradient(cx, cy, baseR * 0.6, cx, cy, baseR + 3.2);
+      const hc = live
+        ? 'rgba(16, 185, 129, 0.38)'
+        : connecting
+        ? 'rgba(245, 158, 11, 0.34)'
+        : 'rgba(56, 189, 248, 0.36)';
+      halo.addColorStop(0, hc);
+      halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.roundRect(x, y, barW, bh, 1.4);
+      ctx.arc(cx, cy, baseR + 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
-    requestAnimationFrame(draw);
+
+    // Main sculpted spherical orb (clipped)
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Base atmospheric gradient
+    const g = ctx.createRadialGradient(
+      cx - 5 + Math.cos(t * 1.3) * 2.2,
+      cy - 5 + Math.sin(t * 1.1) * 2.2,
+      2,
+      cx,
+      cy,
+      baseR * 1.15
+    );
+    if (live) {
+      g.addColorStop(0, '#A7F3D0');
+      g.addColorStop(0.42, '#10B981');
+      g.addColorStop(1, '#064E3B');
+    } else if (connecting || paused) {
+      g.addColorStop(0, '#FDE68A');
+      g.addColorStop(0.48, '#F59E0B');
+      g.addColorStop(1, '#78350F');
+    } else if (busy) {
+      g.addColorStop(0, '#E0F2FE');
+      g.addColorStop(0.42, '#38BDF8');
+      g.addColorStop(1, '#1E3A8A');
+    } else {
+      g.addColorStop(0, '#E2E8F0');
+      g.addColorStop(0.45, '#64748B');
+      g.addColorStop(1, '#1E293B');
+    }
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+
+    // Swirling fluid cloud lobe inside the orb
+    const speed = busy ? 2.6 : live ? 1.9 + amp * 2.4 : 0.7;
+    const lx = cx + Math.cos(t * speed) * 6;
+    const ly = cy + Math.sin(t * speed * 1.25) * 6;
+    const lobe = ctx.createRadialGradient(lx, ly, 1, lx, ly, baseR * 0.85);
+    lobe.addColorStop(0, live ? 'rgba(209, 250, 229, 0.72)' : busy ? 'rgba(186, 230, 253, 0.78)' : 'rgba(255, 255, 255, 0.42)');
+    lobe.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = lobe;
+    ctx.fillRect(0, 0, size, size);
+
+    // Subtle 3-bar soundwave icon inside orb when live or idle
+    if (live || !busy) {
+      const bars = 3;
+      const bw = 2.2;
+      const gap = 2.6;
+      const tw = bars * bw + (bars - 1) * gap;
+      const sx = cx - tw / 2;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      for (let i = 0; i < bars; i++) {
+        const mid = i === 1 ? 1.0 : 0.62;
+        const lv = live
+          ? Math.max(0.28, Math.min(1, mid * (0.45 + amp * 1.15) + 0.14 * Math.sin(t * 7 + i * 1.6)))
+          : mid * 0.55;
+        const bh = Math.max(4, lv * 15);
+        ctx.beginPath();
+        ctx.roundRect(sx + i * (bw + gap), cy - bh / 2, bw, bh, 1.2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+
+    // Rim specular highlight
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, baseR - 0.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    requestAnimationFrame(render);
   };
-  requestAnimationFrame(draw);
+  requestAnimationFrame(render);
 }
 
 // ====================================================== Bridge WebSocket Loop
 async function connectBridge() {
-  const info = await window.skydive.getBridgeInfo();
+  const info = await window.nimbus.getBridgeInfo();
   if (!info || info.error) {
-    setActivity(info?.error || 'Bridge failed to start', 'error');
+    showResultCard({ title: 'Connection error', text: info?.error || 'Nimbus bridge failed to start.', status: 'error' });
     return;
   }
 
@@ -415,10 +490,6 @@ async function connectBridge() {
       case 'settings.saved':
         state.settings = { ...state.settings, ...(d.settings || {}) };
         applySettingsToForm();
-        setActivity('Settings saved', 'ok');
-        setTimeout(() => {
-          if (state.runState === 'idle' && state.liveState === 'disconnected') setActivity('');
-        }, 1800);
         break;
       case 'state':
         state.runState = d.state || 'idle';
@@ -426,33 +497,37 @@ async function connectBridge() {
         if (d.state === 'thinking') {
           state.taskStartedAt = performance.now();
           hideResultCard();
+          setHandover(false);
           if (state.liveState !== 'connected') setActivity('');
         } else if (d.state === 'acting') {
+          setHandover(false);
           if (state.liveState !== 'connected') setActivity('');
         } else if (d.state === 'paused') {
-          setActivity(d.message || 'Handed back to you', 'paused');
-        } else if (d.message && d.error) {
-          showResultCard({ title: 'Could not finish', text: d.message, status: 'error' });
+          setHandover(true);
+        } else if (d.state === 'idle') {
+          setHandover(false);
+          if (d.message && d.error) {
+            showResultCard({ title: 'Could not finish', text: d.message, status: 'error' });
+          }
         }
         break;
       case 'step':
-        // Hide noisy step-by-step progress text; show only final result.
+        // Keep the UI calm and clean: no noisy per-step logs.
         break;
       case 'cursor':
-        window.skydive.sendOverlay({ type: 'cursor', ...d });
+        window.nimbus.sendOverlay({ type: 'cursor', ...d });
         break;
       case 'draw':
-        window.skydive.sendOverlay({ type: 'draw', ...d });
+        window.nimbus.sendOverlay({ type: 'draw', ...d });
         break;
       case 'action_badge':
-        window.skydive.sendOverlay({ type: 'action_badge', ...d });
         break;
       case 'overlay.clear':
-        window.skydive.sendOverlay({ type: 'clear' });
+        window.nimbus.sendOverlay({ type: 'clear' });
         break;
       case 'bar.blur':
         els.promptInput.blur();
-        if (window.skydive.blurBar) window.skydive.blurBar();
+        if (window.nimbus.blurBar) window.nimbus.blurBar();
         break;
       case 'confirm.request':
         showConfirm(d);
@@ -462,6 +537,7 @@ async function connectBridge() {
         break;
       case 'task.done': {
         state.runState = 'idle';
+        setHandover(false);
         renderRunState();
         const elapsed = state.taskStartedAt ? ((performance.now() - state.taskStartedAt) / 1000).toFixed(1) + 's' : '';
         const isErr = d.status === 'error' || d.status === 'stuck';
@@ -472,29 +548,29 @@ async function connectBridge() {
           meta: elapsed,
         });
         setTimeout(() => {
-          if (state.runState === 'idle') window.skydive.sendOverlay({ type: 'cursor_hide' });
-        }, 2500);
+          if (state.runState === 'idle') window.nimbus.sendOverlay({ type: 'cursor_hide' });
+        }, 2200);
         break;
       }
       case 'live.state':
         state.liveState = d.state || 'disconnected';
         renderRunState();
         if (state.liveState === 'connecting') {
-          setActivity('Connecting Live Voice via Codex WebRTC…', 'paused');
+          setActivity('Connecting live voice…', 'paused');
         } else if (state.liveState === 'connected') {
-          setActivity('Live Voice active · Speak naturally', 'ok', 'ChatGPT Plan');
+          setActivity('Listening · Speak naturally', 'ok', 'ChatGPT Plan');
         } else if (state.liveState === 'error') {
-          setActivity(d.message || 'Live voice error', 'error');
+          showResultCard({ title: 'Voice error', text: d.message || 'Live voice unavailable.', status: 'error' });
           closeWebRTC();
         } else {
           closeWebRTC();
-          if (state.runState === 'idle') setActivity('');
+          setActivity('');
         }
         break;
       case 'transcript':
-        if (d.text) {
-          const prefix = d.role === 'user' ? 'You: ' : 'Skydive: ';
-          setActivity(prefix + d.text, state.liveState === 'connected' ? 'ok' : 'acting');
+        if (d.text && state.liveState === 'connected') {
+          const prefix = d.role === 'user' ? 'You: ' : 'Nimbus: ';
+          setActivity(prefix + d.text, 'ok');
         }
         break;
       case 'webrtc.create_offer':
@@ -527,25 +603,22 @@ function submitPrompt() {
   if (!text) return;
   els.promptInput.value = '';
   hideResultCard();
+  setHandover(false);
   sendBridge('task.start', { text, mode: state.settings.mode });
 }
 
 function stopEverything() {
   clearConfirm();
+  setHandover(false);
   sendBridge('task.stop');
-  if (state.liveState !== 'disconnected') {
-    sendBridge('live.stop');
-  }
-  window.skydive.sendOverlay({ type: 'clear' });
+  if (state.liveState !== 'disconnected') sendBridge('live.stop');
+  window.nimbus.sendOverlay({ type: 'clear' });
 }
 
 els.btnAction.addEventListener('click', () => {
   const busy = state.runState === 'thinking' || state.runState === 'acting';
-  if (busy) {
-    stopEverything();
-  } else {
-    submitPrompt();
-  }
+  if (busy) stopEverything();
+  else submitPrompt();
 });
 
 els.promptInput.addEventListener('keydown', (e) => {
@@ -564,12 +637,16 @@ els.btnMode.addEventListener('click', () => {
 });
 
 els.btnVoice.addEventListener('click', () => {
-  if (state.liveState === 'disconnected') {
-    sendBridge('live.start');
-  } else {
-    sendBridge('live.stop');
-  }
+  if (state.liveState === 'disconnected') sendBridge('live.start');
+  else sendBridge('live.stop');
 });
+
+els.btnResume.addEventListener('click', () => {
+  setHandover(false);
+  sendBridge('task.resume');
+});
+
+els.btnHandoverStop.addEventListener('click', () => stopEverything());
 
 els.btnSettings.addEventListener('click', () => {
   state.settingsOpen = !state.settingsOpen;
@@ -586,9 +663,7 @@ els.btnCloseSettings.addEventListener('click', () => {
 });
 
 const keysDisclosure = els.settingsPanel.querySelector('details');
-if (keysDisclosure) {
-  keysDisclosure.addEventListener('toggle', syncWindowHeight);
-}
+if (keysDisclosure) keysDisclosure.addEventListener('toggle', syncWindowHeight);
 
 document.querySelectorAll('.seg-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -596,6 +671,13 @@ document.querySelectorAll('.seg-btn').forEach((btn) => {
     btn.classList.add('active');
     state.settings.speed = btn.dataset.speed;
   });
+});
+
+els.btnClearMem.addEventListener('click', () => {
+  sendBridge('history.clear');
+  hideResultCard();
+  els.btnClearMem.textContent = 'Cleared';
+  setTimeout(() => { els.btnClearMem.textContent = 'Reset context'; }, 1200);
 });
 
 els.btnSaveSettings.addEventListener('click', () => {
@@ -621,7 +703,7 @@ els.btnSaveSettings.addEventListener('click', () => {
   syncWindowHeight();
 });
 
-els.btnQuit.addEventListener('click', () => window.skydive.quitApp());
+els.btnQuit.addEventListener('click', () => window.nimbus.quitApp());
 els.btnConfirmAllow.addEventListener('click', () => replyConfirm(true));
 els.btnConfirmDeny.addEventListener('click', () => replyConfirm(false));
 els.btnCloseResult.addEventListener('click', () => hideResultCard());
@@ -654,54 +736,42 @@ window.addEventListener('keydown', (e) => {
       } else if (!els.resultCard.classList.contains('hidden')) {
         hideResultCard();
       } else {
-        window.skydive.sendOverlay({ type: 'clear' });
+        window.nimbus.sendOverlay({ type: 'clear' });
       }
     }
   }
 });
 
-window.skydive.onFocusInput(() => {
-  els.promptInput.focus();
-});
+window.nimbus.onFocusInput(() => els.promptInput.focus());
+window.nimbus.onHotkeyStop(() => stopEverything());
 
-window.skydive.onHotkeyStop(() => {
-  stopEverything();
-});
-
-// Hook for automated visual inspection screenshots
 window.__capturePanel = (panel) => {
   if (panel === 'settings') {
     state.settingsOpen = true;
     els.settingsPanel.classList.remove('hidden');
     els.btnSettings.classList.add('active');
-    setActivity('Live Voice ready · Speak or type a command', 'ok', 'ChatGPT Plan');
     syncWindowHeight();
-  } else if (panel === 'confirm') {
-    showConfirm({
-      id: 'preview',
-      command: 'click 920 640 — Send email to team@company.com',
-      reason: 'Sending external messages always pauses for your confirmation.',
-      timeout_s: 15,
-    });
   } else if (panel === 'result') {
     showResultCard({
       title: 'Done',
-      meta: '4.2s',
+      meta: '3.6s',
       status: 'ok',
-      text: 'Chrome yang sudah terbuka langsung difokuskan, tab baru dibuka, dan halaman tattabisnis sudah tampil siap dipakai.',
+      text: 'Popup ditutup, tab Seller Shopee dibuka, dan rekomendasi optimasi kunjungan iklan sudah diringkas.',
     });
+  } else if (panel === 'handover') {
+    state.runState = 'paused';
+    renderRunState();
+    setHandover(true);
   } else if (panel === 'live') {
     state.liveState = 'connected';
     state.runState = 'acting';
-    state.settings.mode = 'drive';
-    renderMode();
     renderRunState();
-    setActivity('Skydive: Opening browser and searching flights…', 'acting', 'ChatGPT Plan');
+    setActivity('Listening · Speak naturally', 'ok', 'ChatGPT Plan');
   }
 };
 
 renderMode();
 renderRunState();
-startWaveformLoop();
+startOrbLoop();
 syncWindowHeight();
 connectBridge();

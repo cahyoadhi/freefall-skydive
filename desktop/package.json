@@ -1,7 +1,7 @@
 {
-  "name": "freefall-skydive-desktop",
-  "version": "0.3.1",
-  "description": "Cross-platform Skydive-style desktop UI & WebRTC client for Freefall (Windows & macOS)",
+  "name": "nimbus-desktop",
+  "version": "1.0.0",
+  "description": "Nimbus — cross-platform real-time voice & screen desktop agent for macOS and Windows",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -16,14 +16,14 @@
     "electron": "^35.1.5"
   },
   "build": {
-    "appId": "sh.freefall.skydive",
-    "productName": "Freefall Skydive",
+    "appId": "app.nimbus.desktop",
+    "productName": "Nimbus",
     "mac": {
       "category": "public.app-category.productivity",
       "target": ["dmg"],
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Freefall Skydive uses your microphone for live voice control.",
-        "NSScreenCaptureUsageDescription": "Freefall Skydive reads your screen to guide or execute desktop actions."
+        "NSMicrophoneUsageDescription": "Nimbus uses your microphone for live voice control.",
+        "NSScreenCaptureUsageDescription": "Nimbus reads your screen to guide or execute desktop actions."
       }
     },
     "win": {

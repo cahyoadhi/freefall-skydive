@@ -1,23 +1,23 @@
 :root {
-  --bg-surface: rgba(16, 17, 21, 0.92);
-  --bg-elevated: rgba(24, 26, 32, 0.95);
+  --bg-surface: rgba(16, 18, 23, 0.93);
+  --bg-elevated: rgba(22, 24, 31, 0.96);
   --bg-field: rgba(255, 255, 255, 0.055);
-  --bg-field-hover: rgba(255, 255, 255, 0.085);
+  --bg-field-hover: rgba(255, 255, 255, 0.09);
   --border-subtle: rgba(255, 255, 255, 0.11);
-  --border-strong: rgba(255, 255, 255, 0.19);
+  --border-strong: rgba(255, 255, 255, 0.21);
 
-  --text-primary: #F5F6F9;
-  --text-secondary: #B2B9C7;
+  --text-primary: #F5F7FA;
+  --text-secondary: #B4BCC9;
   --text-muted: #9AA3B3;
 
-  --accent-live: #10A37F;
-  --accent-live-soft: rgba(16, 163, 127, 0.16);
+  --accent-live: #10B981;
+  --accent-live-soft: rgba(16, 185, 129, 0.16);
   --accent-drive: #38BDF8;
-  --accent-drive-soft: rgba(56, 189, 248, 0.15);
+  --accent-drive-soft: rgba(56, 189, 248, 0.16);
   --accent-dry: #F59E0B;
-  --accent-dry-soft: rgba(245, 158, 11, 0.15);
+  --accent-dry-soft: rgba(245, 158, 11, 0.16);
   --accent-guide: #A78BFA;
-  --accent-guide-soft: rgba(167, 139, 250, 0.15);
+  --accent-guide-soft: rgba(167, 139, 250, 0.16);
   --accent-danger: #EF4444;
   --accent-danger-soft: rgba(239, 68, 68, 0.16);
 
@@ -47,7 +47,7 @@ body {
 }
 
 ::selection {
-  background: rgba(16, 163, 127, 0.35);
+  background: rgba(56, 189, 248, 0.34);
   color: #FFFFFF;
 }
 
@@ -71,13 +71,13 @@ body {
   padding: 0 10px 0 8px;
   border-radius: var(--radius-pill);
   background: var(--bg-surface);
-  backdrop-filter: blur(28px) saturate(140%);
-  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(28px) saturate(145%);
+  -webkit-backdrop-filter: blur(28px) saturate(145%);
   border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-float), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: var(--shadow-float), inset 0 1px 0 rgba(255, 255, 255, 0.09);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
               box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -87,17 +87,22 @@ body {
 }
 
 .pill[data-live="connected"] {
-  border-color: rgba(16, 163, 127, 0.55);
-  box-shadow: var(--shadow-float), inset 0 1px 0 rgba(16, 163, 127, 0.25);
+  border-color: rgba(16, 185, 129, 0.58);
+  box-shadow: var(--shadow-float), inset 0 1px 0 rgba(16, 185, 129, 0.28);
 }
 
 .pill[data-state="acting"],
 .pill[data-state="thinking"] {
-  border-color: rgba(56, 189, 248, 0.45);
+  border-color: rgba(56, 189, 248, 0.52);
+  box-shadow: var(--shadow-float), inset 0 1px 0 rgba(56, 189, 248, 0.24);
+}
+
+.pill[data-state="paused"] {
+  border-color: rgba(245, 158, 11, 0.48);
 }
 
 .drag-grip {
-  width: 18px;
+  width: 16px;
   height: 36px;
   display: flex;
   align-items: center;
@@ -106,7 +111,7 @@ body {
   -webkit-app-region: drag;
   cursor: grab;
   flex-shrink: 0;
-  opacity: 0.65;
+  opacity: 0.6;
   transition: opacity 140ms ease;
 }
 
@@ -119,37 +124,28 @@ body {
   height: 18px;
 }
 
-.voice-btn {
-  width: 44px;
-  height: 38px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-field);
+/* Dynamic Luminous Voice Orb Button */
+.orb-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 150ms ease, border-color 150ms ease, transform 120ms ease;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.voice-btn:hover {
-  background: var(--bg-field-hover);
-  border-color: var(--border-strong);
+.orb-btn:hover {
+  transform: scale(1.06);
 }
 
-.voice-btn:active {
-  transform: scale(0.96);
-}
-
-.voice-btn.connecting {
-  border-color: rgba(245, 158, 11, 0.55);
-  background: var(--accent-dry-soft);
-}
-
-.voice-btn.connected {
-  border-color: rgba(16, 163, 127, 0.72);
-  background: var(--accent-live-soft);
+.orb-btn:active {
+  transform: scale(0.95);
 }
 
 .prompt-input {
@@ -164,7 +160,7 @@ body {
   font-size: 14px;
   font-weight: 450;
   letter-spacing: -0.01em;
-  caret-color: var(--accent-live);
+  caret-color: var(--accent-drive);
   user-select: text;
 }
 
@@ -197,18 +193,9 @@ body {
   border-radius: 50%;
 }
 
-.mode-pill.dry-run {
-  background: var(--accent-dry-soft);
-  border-color: rgba(245, 158, 11, 0.32);
-  color: #FCD34D;
-}
-.mode-pill.dry-run .mode-dot {
-  background: var(--accent-dry);
-}
-
 .mode-pill.drive {
   background: var(--accent-drive-soft);
-  border-color: rgba(56, 189, 248, 0.35);
+  border-color: rgba(56, 189, 248, 0.36);
   color: #7DD3FC;
 }
 .mode-pill.drive .mode-dot {
@@ -217,11 +204,20 @@ body {
 
 .mode-pill.guide {
   background: var(--accent-guide-soft);
-  border-color: rgba(167, 139, 250, 0.35);
+  border-color: rgba(167, 139, 250, 0.36);
   color: #DDD6FE;
 }
 .mode-pill.guide .mode-dot {
   background: var(--accent-guide);
+}
+
+.mode-pill.dry-run {
+  background: var(--accent-dry-soft);
+  border-color: rgba(245, 158, 11, 0.34);
+  color: #FCD34D;
+}
+.mode-pill.dry-run .mode-dot {
+  background: var(--accent-dry);
 }
 
 /* Send / Stop Action Button */
@@ -230,14 +226,14 @@ body {
   height: 36px;
   border-radius: 50%;
   border: none;
-  background: #F5F6F9;
-  color: #101115;
+  background: #F5F7FA;
+  color: #101217;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 140ms ease, transform 120ms ease, opacity 140ms ease;
+  transition: background 140ms ease, transform 120ms ease;
 }
 
 .action-btn:hover {
@@ -262,7 +258,6 @@ body {
   height: 17px;
 }
 
-/* Icon Buttons */
 .ico-btn {
   width: 34px;
   height: 34px;
@@ -278,11 +273,7 @@ body {
   transition: background 140ms ease, color 140ms ease;
 }
 
-.ico-btn:hover {
-  background: var(--bg-field-hover);
-  color: var(--text-primary);
-}
-
+.ico-btn:hover,
 .ico-btn.active {
   background: var(--bg-field-hover);
   color: var(--text-primary);
@@ -293,22 +284,68 @@ body {
   height: 17px;
 }
 
-/* ============================================================ Activity Strip */
+/* =================================================== Handover & Live Strips */
+.handover-strip,
 .activity-strip {
   align-self: center;
   max-width: 96%;
-  padding: 6px 13px;
+  padding: 6px 12px 6px 13px;
   border-radius: var(--radius-pill);
-  background: rgba(18, 20, 25, 0.88);
-  backdrop-filter: blur(20px);
+  background: rgba(18, 20, 26, 0.92);
+  backdrop-filter: blur(22px);
   border: 1px solid var(--border-subtle);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.36);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   font-size: 12.5px;
   line-height: 1.3;
   animation: popIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.handover-strip {
+  border-color: rgba(245, 158, 11, 0.38);
+}
+
+.handover-text {
+  font-weight: 550;
+  color: var(--text-primary);
+}
+
+.handover-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 4px;
+}
+
+.pill-mini-btn {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-field);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background 130ms ease, color 130ms ease;
+}
+
+.pill-mini-btn:hover {
+  background: var(--bg-field-hover);
+  color: var(--text-primary);
+}
+
+.pill-mini-btn.resume {
+  background: var(--accent-drive);
+  border-color: transparent;
+  color: #0B1220;
+}
+
+.pill-mini-btn.resume:hover {
+  background: #7DD3FC;
 }
 
 .status-dot {
@@ -350,10 +387,10 @@ body {
 .panel {
   border-radius: var(--radius-panel);
   background: var(--bg-elevated);
-  backdrop-filter: blur(28px) saturate(140%);
-  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(28px) saturate(145%);
+  -webkit-backdrop-filter: blur(28px) saturate(145%);
   border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-float), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  box-shadow: var(--shadow-float), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   padding: 14px 16px;
   animation: popIn 190ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -372,7 +409,7 @@ body {
 }
 
 .panel-title {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--text-primary);
@@ -391,7 +428,7 @@ body {
 .auth-pill.ok {
   color: #6EE7B7;
   background: var(--accent-live-soft);
-  border-color: rgba(16, 163, 127, 0.35);
+  border-color: rgba(16, 185, 129, 0.35);
 }
 
 .auth-pill.warn {
@@ -426,7 +463,7 @@ body {
   padding: 0 10px;
   border-radius: 10px;
   border: 1px solid var(--border-subtle);
-  background: rgba(10, 11, 14, 0.65);
+  background: rgba(10, 11, 15, 0.68);
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 12.5px;
@@ -436,12 +473,12 @@ body {
 
 .select-input:focus,
 .text-input:focus {
-  border-color: var(--accent-live);
+  border-color: var(--accent-drive);
 }
 
 .select-input option {
-  background: #14161B;
-  color: #F5F6F9;
+  background: #14161D;
+  color: #F5F7FA;
 }
 
 .settings-row {
@@ -474,26 +511,26 @@ body {
   display: inline-flex;
   padding: 2px;
   border-radius: 9px;
-  background: rgba(10, 11, 14, 0.7);
+  background: rgba(10, 11, 15, 0.72);
   border: 1px solid var(--border-subtle);
 }
 
 .seg-btn {
   height: 26px;
-  padding: 0 11px;
+  padding: 0 10px;
   border: none;
   border-radius: 7px;
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 550;
   cursor: pointer;
   transition: background 140ms ease, color 140ms ease;
 }
 
 .seg-btn.active {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.15);
   color: var(--text-primary);
 }
 
@@ -540,7 +577,6 @@ body {
   transform: translateX(16px);
 }
 
-/* Optional API Keys */
 .keys-disclosure {
   margin-top: 6px;
   padding-top: 8px;
@@ -588,7 +624,7 @@ body {
 .btn-allow,
 .btn-ghost {
   height: 30px;
-  padding: 0 13px;
+  padding: 0 12px;
   border-radius: 9px;
   font-family: var(--font-sans);
   font-size: 12px;
@@ -599,8 +635,8 @@ body {
 }
 
 .btn-primary {
-  background: #F5F6F9;
-  color: #101115;
+  background: #F5F7FA;
+  color: #101217;
 }
 .btn-primary:hover {
   background: #FFFFFF;
@@ -611,7 +647,7 @@ body {
   color: #FFFFFF;
 }
 .btn-allow:hover {
-  background: #14B88E;
+  background: #34D399;
 }
 
 .btn-ghost {

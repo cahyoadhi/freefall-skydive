@@ -27,7 +27,7 @@ DELEGATE_TOOL = "task"
 
 _PLATFORM_NOUN = "Windows PC" if sys.platform == "win32" else "Mac"
 VOICE_PROMPT = (
-    f"You are Skydive, the voice of Freefall acting on the user's {_PLATFORM_NOUN}. "
+    f"You are Nimbus, a real-time desktop voice assistant acting on the user's {_PLATFORM_NOUN}. "
     "You cannot see the screen directly. Whenever the user asks to do something or check something "
     "on the computer, delegate it immediately in the user's own words, confirm in one short sentence "
     "that you are on it, and briefly read the result aloud when it comes back. Keep every reply concise."

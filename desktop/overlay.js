@@ -1,16 +1,17 @@
 'use strict';
 
 const edgeGlow = document.getElementById('edge-glow');
-const drawLayer = document.getElementById('draw-layer');
+const drawContent = document.getElementById('draw-content');
 const badgeLayer = document.getElementById('badge-layer');
+const trailLayer = document.getElementById('trail-layer');
 const rippleLayer = document.getElementById('ripple-layer');
 const aiCursor = document.getElementById('ai-cursor');
-const cursorTag = document.getElementById('cursor-tag');
 
 let fadeTimer = null;
+let lastPos = null;
 
 function clearAnnotations() {
-  drawLayer.innerHTML = '';
+  drawContent.innerHTML = '';
   badgeLayer.innerHTML = '';
 }
 
@@ -20,15 +21,39 @@ function spawnRipple(x, y, dryRun) {
   el.style.left = `${x}px`;
   el.style.top = `${y}px`;
   rippleLayer.appendChild(el);
-  setTimeout(() => el.remove(), 560);
+  setTimeout(() => el.remove(), 540);
 }
 
-function moveCursor({ x, y, verb, dry_run, fast }) {
-  aiCursor.classList.remove('hidden', 'dry-run', 'drive', 'fast');
+function spawnTrail(from, to, dryRun) {
+  if (!from) return;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 24) return;
+  const count = Math.min(6, Math.max(2, Math.floor(dist / 65)));
+  for (let i = 1; i <= count; i++) {
+    const t = i / (count + 1);
+    const dot = document.createElement('div');
+    dot.className = 'trail-dot' + (dryRun ? ' dry-run' : '');
+    dot.style.left = `${Math.round(from.x + dx * t)}px`;
+    dot.style.top = `${Math.round(from.y + dy * t)}px`;
+    dot.style.animationDelay = `${i * 22}ms`;
+    trailLayer.appendChild(dot);
+    setTimeout(() => dot.remove(), 560);
+  }
+}
+
+function moveCursor({ x, y, verb, dry_run, speed, fast }) {
+  const spd = speed || (fast ? 'fast' : 'default');
+  aiCursor.classList.remove('hidden', 'dry-run', 'drive', 'fast', 'slow');
   aiCursor.classList.add(dry_run ? 'dry-run' : 'drive');
-  if (fast) aiCursor.classList.add('fast');
+  if (spd === 'fast') aiCursor.classList.add('fast');
+  if (spd === 'slow') aiCursor.classList.add('slow');
+
+  spawnTrail(lastPos, { x, y }, dry_run);
+  lastPos = { x, y };
+
   aiCursor.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
-  cursorTag.style.display = 'none';
   if (verb && ['click', 'double', 'right_click', 'triple'].includes(verb)) {
     spawnRipple(x, y, dry_run);
   }
@@ -51,7 +76,19 @@ function drawAnnotation(d) {
       line.setAttribute('stroke', '#A78BFA');
       line.setAttribute('stroke-width', '3');
       line.setAttribute('stroke-linecap', 'round');
-      drawLayer.appendChild(line);
+      line.setAttribute('marker-end', 'url(#nimbus-arrow)');
+      drawContent.appendChild(line);
+    } else if ((d.kind === 'highlight' || d.kind === 'box') && typeof d.w === 'number' && typeof d.h === 'number') {
+      const rect = document.createElementNS(ns, 'rect');
+      rect.setAttribute('x', d.x);
+      rect.setAttribute('y', d.y);
+      rect.setAttribute('width', Math.max(16, d.w));
+      rect.setAttribute('height', Math.max(16, d.h));
+      rect.setAttribute('rx', '10');
+      rect.setAttribute('fill', 'rgba(167, 139, 250, 0.14)');
+      rect.setAttribute('stroke', '#A78BFA');
+      rect.setAttribute('stroke-width', '2.5');
+      drawContent.appendChild(rect);
     } else {
       const circle = document.createElementNS(ns, 'circle');
       circle.setAttribute('cx', d.x);
@@ -60,33 +97,38 @@ function drawAnnotation(d) {
       circle.setAttribute('fill', 'rgba(167, 139, 250, 0.14)');
       circle.setAttribute('stroke', '#A78BFA');
       circle.setAttribute('stroke-width', '2.6');
-      drawLayer.appendChild(circle);
+      drawContent.appendChild(circle);
     }
 
-    if (d.label || d.text) {
+    if (d.label || d.text || d.step) {
       const badge = document.createElement('div');
       badge.className = 'guide-badge';
-      badge.style.left = `${Math.min(window.innerWidth - 340, Math.max(16, d.x + 20))}px`;
+      badge.style.left = `${Math.min(window.innerWidth - 360, Math.max(16, d.x + 22))}px`;
       badge.style.top = `${Math.max(16, d.y - 18)}px`;
-      badge.textContent = d.label || d.text;
+      if (d.step) {
+        const num = document.createElement('span');
+        num.className = 'step-num';
+        num.textContent = String(d.step);
+        badge.appendChild(num);
+      }
+      const txt = document.createElement('span');
+      txt.textContent = d.label || d.text || '';
+      badge.appendChild(txt);
       badgeLayer.appendChild(badge);
     }
   } else if (d.kind === 'answer' && d.text) {
-    const badge = document.createElement('div');
-    badge.className = 'action-toast';
-    badge.textContent = d.text;
-    badgeLayer.appendChild(badge);
+    const card = document.createElement('div');
+    card.className = 'guide-answer';
+    card.dir = 'auto';
+    card.textContent = d.text;
+    badgeLayer.appendChild(card);
   }
 
   clearTimeout(fadeTimer);
-  fadeTimer = setTimeout(clearAnnotations, 6500);
+  fadeTimer = setTimeout(clearAnnotations, 7500);
 }
 
-function showActionBadge(_d) {
-  // Keep overlay clean: do not show step action text badges.
-}
-
-window.skydive.onOverlayEvent((msg) => {
+window.nimbus.onOverlayEvent((msg) => {
   if (!msg || !msg.type) return;
   switch (msg.type) {
     case 'border':
@@ -101,13 +143,11 @@ window.skydive.onOverlayEvent((msg) => {
     case 'draw':
       drawAnnotation(msg);
       break;
-    case 'action_badge':
-      showActionBadge(msg);
-      break;
     case 'clear':
       clearAnnotations();
       aiCursor.classList.add('hidden');
       edgeGlow.className = 'edge-glow';
+      lastPos = null;
       break;
   }
 });

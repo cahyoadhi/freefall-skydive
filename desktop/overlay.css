@@ -28,13 +28,13 @@ body {
 }
 
 .edge-glow.active.live {
-  border-color: rgba(16, 163, 127, 0.55);
-  box-shadow: inset 0 0 28px rgba(16, 163, 127, 0.16);
+  border-color: rgba(16, 185, 129, 0.52);
+  box-shadow: inset 0 0 28px rgba(16, 185, 129, 0.14);
 }
 
 .edge-glow.active.drive {
-  border-color: rgba(56, 189, 248, 0.52);
-  box-shadow: inset 0 0 24px rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.48);
+  box-shadow: inset 0 0 24px rgba(56, 189, 248, 0.12);
 }
 
 .edge-glow.active.dry-run {
@@ -49,6 +49,7 @@ body {
 
 .draw-layer,
 .badge-layer,
+.trail-layer,
 .ripple-layer {
   position: fixed;
   inset: 0;
@@ -61,12 +62,9 @@ body {
   position: fixed;
   left: 0;
   top: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
   transform: translate3d(-100px, -100px, 0);
-  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1), opacity 220ms ease;
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.46));
   z-index: 40;
 }
 
@@ -74,25 +72,13 @@ body {
   transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms ease;
 }
 
+.ai-cursor.slow {
+  transition: transform 340ms cubic-bezier(0.16, 1, 0.3, 1), opacity 240ms ease;
+}
+
 .cursor-svg {
   width: 26px;
   height: 26px;
-  flex-shrink: 0;
-}
-
-.cursor-tag {
-  margin-top: 14px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(16, 17, 21, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #F5F6F9;
-  font-size: 11.5px;
-  font-weight: 550;
-  white-space: nowrap;
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .ai-cursor.dry-run .cursor-svg path {
@@ -101,6 +87,24 @@ body {
 
 .ai-cursor.drive .cursor-svg path {
   fill: #38BDF8;
+}
+
+/* Soft Cursor Trail Dot */
+.trail-dot {
+  position: fixed;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: rgba(56, 189, 248, 0.45);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+  animation: trailFade 420ms ease-out forwards;
+}
+
+.trail-dot.dry-run {
+  background: rgba(245, 158, 11, 0.45);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.45);
 }
 
 /* Click Ripple */
@@ -113,7 +117,7 @@ body {
   border-radius: 50%;
   border: 2.5px solid #38BDF8;
   background: rgba(56, 189, 248, 0.16);
-  animation: rippleOut 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: rippleOut 500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .ripple.dry-run {
@@ -121,35 +125,64 @@ body {
   background: rgba(245, 158, 11, 0.16);
 }
 
-/* Floating Answer / Guide Card */
+/* Guide Badges & Step Callouts */
 .guide-badge {
   position: fixed;
   padding: 7px 13px;
   border-radius: 12px;
-  background: rgba(16, 17, 21, 0.92);
-  border: 1px solid rgba(167, 139, 250, 0.45);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
-  color: #F5F6F9;
+  background: rgba(16, 18, 23, 0.94);
+  border: 1px solid rgba(167, 139, 250, 0.48);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.46);
+  color: #F5F7FA;
   font-size: 12.5px;
   font-weight: 500;
-  max-width: 320px;
+  max-width: 340px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   animation: badgeFade 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.action-toast {
+.step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #A78BFA;
+  color: #0F1117;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.guide-answer {
   position: fixed;
-  top: 22px;
+  top: 24px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: rgba(16, 17, 21, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #F5F6F9;
-  font-size: 12px;
-  font-weight: 550;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
-  animation: badgeFade 180ms ease;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(16, 18, 23, 0.94);
+  border: 1px solid rgba(167, 139, 250, 0.45);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.48);
+  color: #F5F7FA;
+  font-size: 13px;
+  line-height: 1.45;
+  max-width: 520px;
+  animation: badgeFade 200ms ease;
+}
+
+@keyframes trailFade {
+  0% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.25);
+  }
 }
 
 @keyframes rippleOut {

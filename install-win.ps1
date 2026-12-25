@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 $RepoDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $RepoDir
 
@@ -23,18 +23,18 @@ Write-Host "==> [3/4] Creating Desktop & Start Menu shortcuts..."
 $WshShell = New-Object -ComObject WScript.Shell
 $electron = Join-Path $RepoDir "desktop\node_modules\electron\dist\electron.exe"
 $appDir = Join-Path $RepoDir "desktop"
-$ico = Join-Path $RepoDir "desktop\skydive.ico"
+$ico = Join-Path $RepoDir "desktop\nimbus.ico"
 foreach ($t in @(
-  "$env:USERPROFILE\Desktop\Freefall Skydive.lnk",
-  "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Freefall Skydive.lnk"
+  "$env:USERPROFILE\Desktop\Nimbus.lnk",
+  "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Nimbus.lnk"
 )) {
   $sc = $WshShell.CreateShortcut($t)
   $sc.TargetPath = $electron
   $sc.Arguments = "`"$appDir`""
   $sc.WorkingDirectory = $appDir
   $sc.IconLocation = "$ico,0"
-  $sc.Description = "Freefall Skydive"
+  $sc.Description = "Nimbus — Real-time voice & screen desktop agent"
   $sc.Save()
 }
 
-Write-Host "==> [4/4] Done! Launch 'Freefall Skydive' from Desktop or Start Menu."
+Write-Host "==> [4/4] Done! Launch 'Nimbus' from Desktop or Start Menu."

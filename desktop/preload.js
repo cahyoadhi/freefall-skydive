@@ -2,7 +2,7 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('skydive', {
+contextBridge.exposeInMainWorld('nimbus', {
   platform: process.platform,
   getBridgeInfo: () => ipcRenderer.invoke('bridge:info'),
   resizeBar: (width, height) => ipcRenderer.send('bar:resize', { width, height }),
