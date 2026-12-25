@@ -31,8 +31,8 @@ const BAR_CONTENT_H = 62;
 const BAR_WIN_W = BAR_CONTENT_W + 32;
 const BAR_WIN_H = DWM_PAD + BAR_CONTENT_H + 34;
 
-const CARD_CONTENT_W = 392;
-const CARD_CONTENT_H = 420;
+const CARD_CONTENT_W = 488;
+const CARD_CONTENT_H = 384;
 const CARD_WIN_W = CARD_CONTENT_W + 28;
 const CARD_WIN_H = DWM_PAD + CARD_CONTENT_H + 28;
 
@@ -166,8 +166,30 @@ function applyWinShape(win, rect) {
   } catch {}
 }
 
+function alignUnderBar(win, winW, winH) {
+  if (!win || win.isDestroyed() || !barWindow || barWindow.isDestroyed()) return;
+  try {
+    const b = barWindow.getBounds();
+    const disp = screen.getDisplayMatching(b);
+    const wa = disp.workArea;
+    // Center horizontally under the main pill
+    let nx = Math.round(b.x + (BAR_WIN_W - winW) / 2);
+    nx = Math.max(wa.x, Math.min(nx, wa.x + wa.width - winW));
+    // Place directly below the visible pill (with crisp 14px gap); flip above if pill is near screen bottom
+    const pillBottomY = b.y + DWM_PAD + 8 + 58;
+    let ny = Math.round(pillBottomY + 14 - DWM_PAD - 6);
+    if (ny + winH > wa.y + wa.height) {
+      const pillTopY = b.y + DWM_PAD + 8;
+      ny = Math.max(wa.y - DWM_PAD, Math.round(pillTopY - 14 - (winH - DWM_PAD)));
+    }
+    win.setPosition(nx, ny);
+  } catch {}
+}
+
 function showWindowClean(win, rect, focus = false) {
   if (!win || win.isDestroyed()) return;
+  if (win === cardWindow) alignUnderBar(cardWindow, CARD_WIN_W, CARD_WIN_H);
+  else if (win === settingsWindow) alignUnderBar(settingsWindow, SETTINGS_WIN_W, SETTINGS_WIN_H);
   if (rect) applyWinShape(win, rect);
   if (focus) {
     win.show();
@@ -314,9 +336,9 @@ function createBarWindow() {
 function createCardWindow() {
   const primary = screen.getPrimaryDisplay();
   const { x, y, width } = primary.workArea;
-  // Separate floating companion card docked neatly top-right (freely draggable!)
-  const startX = Math.round(x + width - CARD_WIN_W - 14);
-  const startY = Math.round(y + 8 - DWM_PAD);
+  // Separate floating Summary Card centered directly underneath the top-center main pill
+  const startX = Math.round(x + (width - CARD_WIN_W) / 2);
+  const startY = Math.round(y + BAR_CONTENT_H + 22 - DWM_PAD);
 
   cardWindow = new BrowserWindow({
     x: startX,
