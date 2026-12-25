@@ -619,7 +619,9 @@ class SkydiveBridge:
                 "(1) If an app like Chrome or Excel is ALREADY open/visible, NEVER launch a duplicate window or press Win+search — "
                 "use `open \"Chrome\"` to focus the existing window, or click its address bar / press ctrl+t for a new tab. "
                 "(2) To open a website URL in an already-open Chrome, click the Chrome address bar directly (or focus Chrome then ctrl+t), type the URL, and press enter. "
-                "(3) Keep waits short (wait 600 to wait 1500 max; never wait 5000)."
+                "(3) If any modal, overlay, promo banner, or popup blocks the page (e.g. Shopee Seller popups), FIRST close ONLY the popup "
+                "(click the center of its `×` / Close / 'Tutup' / 'Nanti' button, or press `escape` if no close button works) and end your turn to see the fresh screenshot before acting on the page underneath. "
+                "(4) Keep waits short (wait 600 to wait 1500 max; never wait 5000) and call `freefall_commands` ONLY ONCE per turn."
             )
 
             started_at = time.monotonic()

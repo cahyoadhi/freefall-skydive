@@ -1093,6 +1093,21 @@ class ChatGPTProvider:
                         calls_seen.add(call)
                         if repeat:
                             lines = []  # already queued: answer again, run nothing
+                        elif sent_lines > 0:
+                            # Never let the model chain a second blind batch without a fresh screenshot.
+                            await client.reply(
+                                msg,
+                                {
+                                    "success": False,
+                                    "contentItems": [
+                                        {
+                                            "type": "inputText",
+                                            "text": "Turn ended after the first command batch; wait for the next screenshot.",
+                                        }
+                                    ],
+                                },
+                            )
+                            break
                         await client.reply(
                             msg,
                             {
