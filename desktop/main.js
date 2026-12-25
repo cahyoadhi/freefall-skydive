@@ -11,6 +11,8 @@ const isWin = process.platform === 'win32';
 const REPO_ROOT = path.resolve(__dirname, '..');
 
 let barWindow = null;
+let cardWindow = null;
+let settingsWindow = null;
 let overlayWindow = null;
 let tray = null;
 let bridgeProc = null;
@@ -18,19 +20,29 @@ let bridgeInfo = null;
 let isQuitting = false;
 const sessionToken = crypto.randomBytes(24).toString('hex');
 
-// Fixed generous canvas so we NEVER call setResizable() or setBounds() on Windows 11
-// (toggling setResizable/setBounds on frameless transparent Win11 windows triggers a
-// 31px white DWM titlebar artifact). Transparent regions above the pill are click-through.
-const BAR_WIDTH = 640;
-const BAR_HEIGHT = 560;
+// On Windows 11, DWM paints a 31px pale caption strip at y=0..31 on frameless transparent
+// Electron windows. Placing visible UI below DWM_TOP_PAD (42px) and slicing off y=0..41
+// with native OS `win.setShape()` (Win32 SetWindowRgn) eliminates the white bar 100%.
+const DWM_PAD = isWin ? 42 : 0;
+
+const BAR_CONTENT_W = 548;
+const BAR_CONTENT_H = 62;
+const BAR_WIN_W = BAR_CONTENT_W + 32;
+const BAR_WIN_H = DWM_PAD + BAR_CONTENT_H + 34;
+
+const CARD_CONTENT_W = 392;
+const CARD_CONTENT_H = 420;
+const CARD_WIN_W = CARD_CONTENT_W + 28;
+const CARD_WIN_H = DWM_PAD + CARD_CONTENT_H + 28;
+
+const SETTINGS_CONTENT_W = 472;
+const SETTINGS_CONTENT_H = 408;
+const SETTINGS_WIN_W = SETTINGS_CONTENT_W + 28;
+const SETTINGS_WIN_H = DWM_PAD + SETTINGS_CONTENT_H + 28;
 
 function resolvePythonBin() {
-  if (process.env.NIMBUS_PYTHON && fs.existsSync(process.env.NIMBUS_PYTHON)) {
-    return process.env.NIMBUS_PYTHON;
-  }
-  if (process.env.FREEFALL_PYTHON && fs.existsSync(process.env.FREEFALL_PYTHON)) {
-    return process.env.FREEFALL_PYTHON;
-  }
+  if (process.env.NIMBUS_PYTHON && fs.existsSync(process.env.NIMBUS_PYTHON)) return process.env.NIMBUS_PYTHON;
+  if (process.env.FREEFALL_PYTHON && fs.existsSync(process.env.FREEFALL_PYTHON)) return process.env.FREEFALL_PYTHON;
   const candidates = isWin
     ? [path.join(REPO_ROOT, '.venv', 'Scripts', 'python.exe'), 'python.exe', 'python']
     : [path.join(REPO_ROOT, '.venv', 'bin', 'python'), path.join(REPO_ROOT, '.venv', 'bin', 'python3'), 'python3', 'python'];
@@ -62,21 +74,17 @@ async function runSelfUpdate() {
   if (localHead && remoteHead && localHead === remoteHead) {
     return { status: 'up-to-date', message: `Already up to date (${localHead}).` };
   }
-
   const diffFiles = (await execAsync('git', ['diff', '--name-only', 'HEAD..origin/main'])).stdout;
   const pullRes = await execAsync('git', ['pull', '--ff-only', 'origin', 'main']);
   if (!pullRes.ok) {
     return { status: 'error', message: pullRes.stderr || 'Could not fast-forward pull (local changes present).' };
   }
-
   if (diffFiles.includes('pyproject.toml')) {
-    const py = resolvePythonBin();
-    await execAsync(py, ['-m', 'pip', 'install', '-e', '.']);
+    await execAsync(resolvePythonBin(), ['-m', 'pip', 'install', '-e', '.']);
   }
   if (diffFiles.includes('desktop/package.json')) {
     await execAsync(isWin ? 'npm.cmd' : 'npm', ['install'], __dirname);
   }
-
   return { status: 'updated', message: `Updated ${localHead} → ${remoteHead}. Restarting Nimbus…`, restart: true };
 }
 
@@ -121,6 +129,7 @@ function startBridge() {
               port: parsed.port,
               wsUrl: `ws://127.0.0.1:${parsed.port}/nimbus?token=${sessionToken}`,
               platform: process.platform,
+              dwmPad: DWM_PAD,
             };
             resolve(bridgeInfo);
           }
@@ -145,16 +154,40 @@ function startBridge() {
   });
 }
 
+function applyWinShape(win, rect) {
+  if (!isWin || !win || win.isDestroyed()) return;
+  try {
+    win.setShape([rect]);
+  } catch {}
+}
+
+function protectShortcuts(win) {
+  win.webContents.on('before-input-event', (event, input) => {
+    const key = (input.key || '').toLowerCase();
+    if ((input.control || input.meta) && key === 'w') event.preventDefault();
+    if (input.alt && key === 'f4') event.preventDefault();
+  });
+}
+
+function readHwnd(win) {
+  if (!isWin || !win || win.isDestroyed()) return 0;
+  try {
+    const buf = win.getNativeWindowHandle();
+    return buf.length >= 8 ? Number(buf.readBigUInt64LE(0)) : buf.readUInt32LE(0);
+  } catch {
+    return 0;
+  }
+}
+
 function createOverlayWindow() {
   const primary = screen.getPrimaryDisplay();
   const { x, y, width, height } = primary.bounds;
 
   overlayWindow = new BrowserWindow({
     x,
-    y,
-    // 1px inset avoids Windows 11 DWM treating the window as a native snap/fullscreen frame
-    width: Math.max(100, width - 1),
-    height: Math.max(100, height - 1),
+    y: y - DWM_PAD,
+    width,
+    height: height + DWM_PAD,
     title: '',
     transparent: true,
     frame: false,
@@ -180,25 +213,26 @@ function createOverlayWindow() {
     },
   });
 
+  if (isWin) {
+    applyWinShape(overlayWindow, { x: 0, y: DWM_PAD, width, height });
+  }
   overlayWindow.setIgnoreMouseEvents(true, { forward: true });
   overlayWindow.setAlwaysOnTop(true, isMac ? 'screen-saver' : 'pop-up-menu');
-  if (isMac) {
-    overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  }
-  overlayWindow.loadFile(path.join(__dirname, 'overlay.html'));
+  if (isMac) overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  overlayWindow.loadFile(path.join(__dirname, 'overlay.html'), { query: { pad: String(DWM_PAD) } });
 }
 
 function createBarWindow() {
   const primary = screen.getPrimaryDisplay();
   const { x, y, width, height } = primary.workArea;
-  const startX = Math.round(x + (width - BAR_WIDTH) / 2);
-  const startY = Math.max(y + 8, Math.round(y + height - BAR_HEIGHT - 14));
+  const startX = Math.round(x + (width - BAR_WIN_W) / 2);
+  const startY = Math.round(y + height - BAR_WIN_H - 8);
 
   barWindow = new BrowserWindow({
     x: startX,
     y: startY,
-    width: BAR_WIDTH,
-    height: BAR_HEIGHT,
+    width: BAR_WIN_W,
+    height: BAR_WIN_H,
     title: '',
     transparent: true,
     frame: false,
@@ -209,7 +243,7 @@ function createBarWindow() {
     resizable: false,
     maximizable: false,
     minimizable: false,
-    skipTaskbar: false,
+    skipTaskbar: true,
     alwaysOnTop: true,
     show: false,
     icon: path.join(__dirname, isWin ? 'nimbus.ico' : 'nimbus.png'),
@@ -223,23 +257,124 @@ function createBarWindow() {
   });
 
   barWindow.setAlwaysOnTop(true, isMac ? 'floating' : 'pop-up-menu');
-  if (isMac) {
-    barWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  }
-  // Start with click-through enabled for empty transparent areas; renderer toggles off over UI elements
-  barWindow.setIgnoreMouseEvents(true, { forward: true });
-  barWindow.loadFile(path.join(__dirname, 'bar.html'));
+  if (isMac) barWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  protectShortcuts(barWindow);
+  barWindow.loadFile(path.join(__dirname, 'bar.html'), { query: { pad: String(DWM_PAD) } });
 
   barWindow.once('ready-to-show', () => {
-    if (barWindow && !barWindow.isDestroyed()) {
-      barWindow.show();
-    }
+    if (!barWindow || barWindow.isDestroyed()) return;
+    // Slice off y=0..DWM_PAD so Win11 DWM can NEVER draw a white caption strip!
+    applyWinShape(barWindow, { x: 4, y: DWM_PAD, width: BAR_WIN_W - 8, height: BAR_WIN_H - DWM_PAD });
+    barWindow.show();
   });
 
   barWindow.on('close', (e) => {
     if (!isQuitting) {
       e.preventDefault();
       barWindow.hide();
+    }
+  });
+}
+
+function createCardWindow() {
+  const primary = screen.getPrimaryDisplay();
+  const { x, y, width, height } = primary.workArea;
+  // Separate floating companion card docked neatly bottom-right (freely draggable!)
+  const startX = Math.round(x + width - CARD_WIN_W - 14);
+  const startY = Math.round(y + height - CARD_WIN_H - 14);
+
+  cardWindow = new BrowserWindow({
+    x: startX,
+    y: startY,
+    width: CARD_WIN_W,
+    height: CARD_WIN_H,
+    title: '',
+    transparent: true,
+    frame: false,
+    thickFrame: false,
+    roundedCorners: false,
+    backgroundMaterial: 'none',
+    hasShadow: false,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    show: false,
+    icon: path.join(__dirname, isWin ? 'nimbus.ico' : 'nimbus.png'),
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  cardWindow.setAlwaysOnTop(true, isMac ? 'floating' : 'pop-up-menu');
+  if (isMac) cardWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  protectShortcuts(cardWindow);
+  cardWindow.loadFile(path.join(__dirname, 'card.html'), { query: { pad: String(DWM_PAD) } });
+
+  cardWindow.once('ready-to-show', () => {
+    applyWinShape(cardWindow, { x: 4, y: DWM_PAD, width: CARD_WIN_W - 8, height: CARD_WIN_H - DWM_PAD });
+  });
+
+  cardWindow.on('close', (e) => {
+    if (!isQuitting) {
+      e.preventDefault();
+      cardWindow.hide();
+    }
+  });
+}
+
+function createSettingsWindow() {
+  const primary = screen.getPrimaryDisplay();
+  const { x, y, width, height } = primary.workArea;
+  const startX = Math.round(x + (width - SETTINGS_WIN_W) / 2);
+  const startY = Math.round(y + height - BAR_CONTENT_H - SETTINGS_WIN_H - 18);
+
+  settingsWindow = new BrowserWindow({
+    x: startX,
+    y: Math.max(y, startY),
+    width: SETTINGS_WIN_W,
+    height: SETTINGS_WIN_H,
+    title: '',
+    transparent: true,
+    frame: false,
+    thickFrame: false,
+    roundedCorners: false,
+    backgroundMaterial: 'none',
+    hasShadow: false,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    show: false,
+    icon: path.join(__dirname, isWin ? 'nimbus.ico' : 'nimbus.png'),
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  settingsWindow.setAlwaysOnTop(true, isMac ? 'floating' : 'pop-up-menu');
+  if (isMac) settingsWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  protectShortcuts(settingsWindow);
+  settingsWindow.loadFile(path.join(__dirname, 'settings.html'), { query: { pad: String(DWM_PAD) } });
+
+  settingsWindow.once('ready-to-show', () => {
+    applyWinShape(settingsWindow, { x: 4, y: DWM_PAD, width: SETTINGS_WIN_W - 8, height: SETTINGS_WIN_H - DWM_PAD });
+  });
+
+  settingsWindow.on('close', (e) => {
+    if (!isQuitting) {
+      e.preventDefault();
+      settingsWindow.hide();
     }
   });
 }
@@ -253,23 +388,23 @@ function createTray() {
   tray.setToolTip('Nimbus');
 
   const menu = Menu.buildFromTemplate([
-    {
-      label: 'Toggle Nimbus Bar',
-      click: () => toggleBarVisibility(),
-    },
+    { label: 'Show / Hide Nimbus Bar', click: () => toggleBarVisibility() },
+    { label: 'Show / Hide Summary Panel', click: () => toggleWindow(cardWindow) },
+    { label: 'Settings', click: () => toggleWindow(settingsWindow, true) },
+    { type: 'separator' },
     {
       label: 'Check for Updates',
       click: () => {
-        if (barWindow) {
-          if (!barWindow.isVisible()) barWindow.show();
-          barWindow.webContents.send('app:trigger-update');
+        if (cardWindow && !cardWindow.isDestroyed()) {
+          cardWindow.show();
+          cardWindow.webContents.send('app:trigger-update');
         }
       },
     },
     {
       label: 'Emergency Stop (Esc ×2)',
       click: () => {
-        if (barWindow) barWindow.webContents.send('hotkey:stop');
+        if (barWindow && !barWindow.isDestroyed()) barWindow.webContents.send('hotkey:stop');
       },
     },
     { type: 'separator' },
@@ -285,8 +420,18 @@ function createTray() {
   tray.on('click', () => toggleBarVisibility());
 }
 
+function toggleWindow(win, focus = false) {
+  if (!win || win.isDestroyed()) return;
+  if (win.isVisible()) {
+    win.hide();
+  } else {
+    if (focus) win.show();
+    else win.showInactive();
+  }
+}
+
 function toggleBarVisibility() {
-  if (!barWindow) return;
+  if (!barWindow || barWindow.isDestroyed()) return;
   if (barWindow.isVisible()) {
     barWindow.hide();
   } else {
@@ -300,7 +445,7 @@ function registerShortcuts() {
   const summonKey = isMac ? 'Option+Space' : 'Alt+Space';
   try {
     globalShortcut.register(summonKey, () => {
-      if (!barWindow) return;
+      if (!barWindow || barWindow.isDestroyed()) return;
       if (!barWindow.isVisible()) barWindow.show();
       barWindow.focus();
       barWindow.webContents.send('bar:focus-input');
@@ -309,19 +454,9 @@ function registerShortcuts() {
 
   try {
     globalShortcut.register('CommandOrControl+Shift+X', () => {
-      if (barWindow) barWindow.webContents.send('hotkey:stop');
+      if (barWindow && !barWindow.isDestroyed()) barWindow.webContents.send('hotkey:stop');
     });
   } catch {}
-}
-
-function readHwnd(win) {
-  if (!isWin || !win || win.isDestroyed()) return 0;
-  try {
-    const buf = win.getNativeWindowHandle();
-    return buf.length >= 8 ? Number(buf.readBigUInt64LE(0)) : buf.readUInt32LE(0);
-  } catch {
-    return 0;
-  }
 }
 
 function setupIpc() {
@@ -329,7 +464,7 @@ function setupIpc() {
     if (!bridgeInfo) return null;
     return {
       ...bridgeInfo,
-      hwnds: [readHwnd(barWindow), readHwnd(overlayWindow)].filter(Boolean),
+      hwnds: [readHwnd(barWindow), readHwnd(cardWindow), readHwnd(settingsWindow), readHwnd(overlayWindow)].filter(Boolean),
     };
   });
 
@@ -342,35 +477,48 @@ function setupIpc() {
           try { bridgeProc.kill(); } catch {}
         }
         app.relaunch();
-        if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.destroy();
-        if (barWindow && !barWindow.isDestroyed()) barWindow.destroy();
+        destroyAllWindows();
         app.exit(0);
       }, 1200);
     }
     return res;
   });
 
-  ipcMain.on('bar:set-ignore-mouse', (_ev, ignore) => {
-    if (!barWindow || barWindow.isDestroyed()) return;
-    if (ignore) {
-      barWindow.setIgnoreMouseEvents(true, { forward: true });
+  // Broadcast UI events between Bar <-> Separate Summary Card <-> Separate Settings Window
+  ipcMain.on('card:event', (_ev, msg) => {
+    if (!cardWindow || cardWindow.isDestroyed()) return;
+    if (msg && msg.autoShow && !cardWindow.isVisible()) {
+      cardWindow.showInactive();
+    }
+    cardWindow.webContents.send('card:event', msg);
+  });
+
+  ipcMain.on('card:toggle', () => toggleWindow(cardWindow, false));
+  ipcMain.on('card:hide', () => { if (cardWindow && !cardWindow.isDestroyed()) cardWindow.hide(); });
+  ipcMain.on('card:show', () => { if (cardWindow && !cardWindow.isDestroyed()) cardWindow.showInactive(); });
+
+  ipcMain.on('settings:toggle', () => {
+    if (!settingsWindow || settingsWindow.isDestroyed()) return;
+    if (settingsWindow.isVisible()) {
+      settingsWindow.hide();
     } else {
-      barWindow.setIgnoreMouseEvents(false);
+      settingsWindow.show();
+      settingsWindow.focus();
     }
   });
-
-  ipcMain.on('bar:blur', () => {
-    if (barWindow && !barWindow.isDestroyed()) barWindow.blur();
+  ipcMain.on('settings:hide', () => { if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.hide(); });
+  ipcMain.on('settings:sync', (_ev, payload) => {
+    if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.webContents.send('settings:sync', payload);
   });
 
-  ipcMain.on('bar:hide', () => {
-    if (barWindow && !barWindow.isDestroyed()) barWindow.hide();
+  // Forward actions initiated from Card or Settings back to Bar (which owns the WebSocket + WebRTC)
+  ipcMain.on('bar:action', (_ev, msg) => {
+    if (barWindow && !barWindow.isDestroyed()) barWindow.webContents.send('bar:action', msg);
   });
 
-  ipcMain.on('bar:quit', () => {
-    isQuitting = true;
-    app.quit();
-  });
+  ipcMain.on('bar:blur', () => { if (barWindow && !barWindow.isDestroyed()) barWindow.blur(); });
+  ipcMain.on('bar:hide', () => { if (barWindow && !barWindow.isDestroyed()) barWindow.hide(); });
+  ipcMain.on('bar:quit', () => { isQuitting = true; app.quit(); });
 
   ipcMain.on('overlay:event', (_ev, msg) => {
     if (!overlayWindow || overlayWindow.isDestroyed()) return;
@@ -391,7 +539,14 @@ function setupIpc() {
   });
 }
 
+function destroyAllWindows() {
+  for (const w of [overlayWindow, cardWindow, settingsWindow, barWindow]) {
+    if (w && !w.isDestroyed()) w.destroy();
+  }
+}
+
 app.whenReady().then(async () => {
+  if (!isMac) Menu.setApplicationMenu(null);
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
     callback(permission === 'media' || permission === 'audioCapture');
   });
@@ -402,10 +557,12 @@ app.whenReady().then(async () => {
     await startBridge();
   } catch (err) {
     console.error('[nimbus] bridge start failed:', err.message);
-    bridgeInfo = { error: err.message, platform: process.platform };
+    bridgeInfo = { error: err.message, platform: process.platform, dwmPad: DWM_PAD };
   }
 
   createOverlayWindow();
+  createCardWindow();
+  createSettingsWindow();
   createBarWindow();
   createTray();
   registerShortcuts();
@@ -413,27 +570,32 @@ app.whenReady().then(async () => {
   const capIdx = process.argv.indexOf('--capture-out');
   if (capIdx !== -1 && process.argv[capIdx + 1]) {
     const outPath = process.argv[capIdx + 1];
-    const modeIdx = process.argv.indexOf('--capture-panel');
-    const panel = modeIdx !== -1 ? process.argv[modeIdx + 1] : '';
+    const targetIdx = process.argv.indexOf('--capture-target');
+    const target = targetIdx !== -1 ? process.argv[targetIdx + 1] : 'bar';
     setTimeout(async () => {
       try {
-        if (panel && barWindow) {
-          await barWindow.webContents.executeJavaScript(`window.__capturePanel && window.__capturePanel(${JSON.stringify(panel)})`);
-          await new Promise((r) => setTimeout(r, 450));
+        let win = barWindow;
+        let cropY = DWM_PAD;
+        let cropW = BAR_WIN_W;
+        let cropH = BAR_WIN_H - DWM_PAD;
+        if (target === 'card') {
+          win = cardWindow;
+          cropW = CARD_WIN_W;
+          cropH = CARD_WIN_H - DWM_PAD;
+          cardWindow.show();
+          await cardWindow.webContents.executeJavaScript(`window.__captureDemo && window.__captureDemo()`);
+          await new Promise((r) => setTimeout(r, 400));
+        } else if (target === 'settings') {
+          win = settingsWindow;
+          cropW = SETTINGS_WIN_W;
+          cropH = SETTINGS_WIN_H - DWM_PAD;
+          settingsWindow.show();
+          await new Promise((r) => setTimeout(r, 400));
+        } else if (target === 'live') {
+          await barWindow.webContents.executeJavaScript(`window.__captureLive && window.__captureLive()`);
+          await new Promise((r) => setTimeout(r, 400));
         }
-        // Crop tightly around visible UI elements inside the fixed 640x560 canvas
-        const rect = await barWindow.webContents.executeJavaScript(`(() => {
-          const shell = document.getElementById('shell');
-          let top = 9999;
-          for (const el of shell.children) {
-            if (!el.classList.contains('hidden')) {
-              top = Math.min(top, el.getBoundingClientRect().top);
-            }
-          }
-          const y = Math.max(0, Math.floor(top) - 22);
-          return { x: 0, y, width: ${BAR_WIDTH}, height: Math.max(96, ${BAR_HEIGHT} - y) };
-        })()`);
-        const img = await barWindow.webContents.capturePage(rect);
+        const img = await win.webContents.capturePage({ x: 0, y: cropY, width: cropW, height: cropH });
         fs.writeFileSync(outPath, img.toPNG());
         console.log('CAPTURED:', outPath);
       } catch (e) {
@@ -443,8 +605,7 @@ app.whenReady().then(async () => {
         if (bridgeProc) {
           try { bridgeProc.kill(); } catch {}
         }
-        if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.destroy();
-        if (barWindow && !barWindow.isDestroyed()) barWindow.destroy();
+        destroyAllWindows();
         app.exit(0);
       }
     }, 1800);
@@ -453,8 +614,7 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', () => {
   isQuitting = true;
-  if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.destroy();
-  if (barWindow && !barWindow.isDestroyed()) barWindow.destroy();
+  destroyAllWindows();
 });
 
 app.on('will-quit', () => {

@@ -282,6 +282,35 @@ def _focus_existing_app_win32(target: str) -> str | None:
     return None
 
 
+def _focus_mentioned_app_win32(prompt_text: str) -> str | None:
+    """If the user's request names an already-open app (e.g. 'chrome', 'excel', 'shopee'), focus it immediately."""
+    if sys.platform != "win32":
+        return None
+    low = (prompt_text or "").lower()
+    if not low:
+        return None
+    keyword_map = (
+        ("google chrome", "chrome"),
+        ("chrome", "chrome"),
+        ("youtube", "chrome"),
+        ("shopee", "chrome"),
+        ("edge", "edge"),
+        ("firefox", "firefox"),
+        ("excel", "excel"),
+        ("word", "word"),
+        ("notepad", "notepad"),
+        ("vscode", "vscode"),
+        ("vs code", "vscode"),
+        ("explorer", "explorer"),
+    )
+    for kw, target in keyword_map:
+        if kw in low:
+            focused = _focus_existing_app_win32(target)
+            if focused:
+                return focused
+    return None
+
+
 def _focus_top_desktop_window() -> str | None:
     """Return keyboard focus to the topmost real desktop app behind Nimbus."""
     if sys.platform != "win32":
@@ -712,7 +741,7 @@ class NimbusBridge:
                 brain.hints.append(f"Already open windows (frontmost first): {win_list}")
             brain.hints.append(
                 "Rules for speed and accuracy: "
-                "(1) If an app like Chrome or Excel is ALREADY open/visible, NEVER launch a duplicate window or press Win+search — "
+                "(1) If an app like Chrome or Excel is ALREADY open/visible, NEVER launch a duplicate window, NEVER press `alt+tab`, and NEVER press Win+search — "
                 "use `open \"Chrome\"` to focus the existing window, or click its address bar / press ctrl+t for a new tab. "
                 "(2) To open a website URL in an already-open Chrome, click the Chrome address bar directly (or focus Chrome then ctrl+t), type the URL, and press enter. "
                 "(3) If any modal, overlay, promo banner, or popup blocks the page (e.g. Shopee Seller popups), FIRST close ONLY the popup "
@@ -737,23 +766,33 @@ class NimbusBridge:
             if live_input:
                 await self.send("bar.blur")
                 await asyncio.sleep(0.06)
-                _focus_top_desktop_window()
+                focused_app = _focus_mentioned_app_win32(text) or _focus_top_desktop_window()
+                if focused_app:
+                    await asyncio.sleep(0.18)  # let Capturer grab the newly focused app before Turn 1
             await self.send("state", state="acting", mode=mode, task=text, provider=provider.name)
             result = await brain.run(text)
-            summary = redact(
+            outcome = str(getattr(result, "status", "done") or "done")
+            raw_summary = redact(
                 str(
                     getattr(result, "summary", "")
                     or getattr(result, "error", "")
                     or getattr(result, "stuck_reason", "")
-                    or "Done"
+                    or ""
                 )
             ).strip()
-            outcome = str(getattr(result, "status", "done") or "done")
+            if not raw_summary:
+                if outcome == "max_turns":
+                    raw_summary = "Reached the step limit before finishing. Send a short follow-up to continue."
+                elif outcome == "stopped":
+                    raw_summary = "Stopped before finishing."
+                else:
+                    raw_summary = "Completed."
+            summary = raw_summary
             if outcome != "error":
-                self._history.append((text, summary or "Done"))
+                self._history.append((text, summary))
                 self._history = self._history[-MAX_HISTORY:]
-            await self.send("task.done", status=outcome, summary=summary or "Completed", mode=mode)
-            await self.send("state", state="idle", message=summary or "Done", error=(outcome == "error"))
+            await self.send("task.done", status=outcome, summary=summary, mode=mode)
+            await self.send("state", state="idle", message=summary, error=(outcome == "error"))
         except asyncio.CancelledError:
             outcome = "cancelled"
             summary = "Stopped"

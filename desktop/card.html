@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title></title>
+  <link rel="stylesheet" href="panel.css" />
+</head>
+<body>
+  <div class="stage">
+    <section class="window-card">
+      <header class="win-header">
+        <div class="win-title-group">
+          <span id="status-dot" class="status-dot"></span>
+          <span class="win-title">Nimbus</span>
+          <span id="status-badge" class="pill-badge">Ready</span>
+        </div>
+        <div class="win-actions">
+          <button id="btn-clear" class="ico-btn" type="button" title="Clear conversation">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.5 6h11M8 6V4.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V6M6 6l.7 9.2a1.4 1.4 0 0 0 1.4 1.3h3.8a1.4 1.4 0 0 0 1.4-1.3L14 6"/>
+            </svg>
+          </button>
+          <button id="btn-close" class="ico-btn" type="button" title="Hide panel">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <path d="M5.5 5.5L14.5 14.5M14.5 5.5L5.5 14.5"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Handover Banner -->
+      <div id="handover-bar" class="inline-banner warn hidden">
+        <span class="banner-text">You're in control</span>
+        <div class="banner-actions">
+          <button id="btn-resume" class="mini-btn primary" type="button">Resume</button>
+          <button id="btn-stop" class="mini-btn" type="button">Stop</button>
+        </div>
+      </div>
+
+      <!-- Timed Confirmation Card (when YOLO is OFF) -->
+      <div id="confirm-box" class="confirm-box hidden">
+        <div class="confirm-top">
+          <span class="confirm-label">Review before acting</span>
+          <span id="confirm-timer" class="confirm-timer">20s</span>
+        </div>
+        <div class="confirm-track"><div id="confirm-bar" class="confirm-fill"></div></div>
+        <code id="confirm-cmd" class="confirm-cmd"></code>
+        <p id="confirm-reason" class="confirm-reason"></p>
+        <div class="confirm-btns">
+          <button id="btn-deny" class="mini-btn" type="button">Deny</button>
+          <button id="btn-allow" class="mini-btn allow" type="button">Allow once</button>
+        </div>
+      </div>
+
+      <!-- Conversation & Summary Feed -->
+      <main id="feed" class="feed">
+        <div id="empty-state" class="empty-state">
+          Summaries and answers from Nimbus appear here when tasks finish.
+        </div>
+      </main>
+
+      <!-- Quick Follow-Up Input right inside the Summary Card -->
+      <footer class="card-footer">
+        <input id="followup-input" class="followup-input" type="text" dir="auto" placeholder="Follow up…" autocomplete="off" />
+        <span id="model-tag" class="model-tag">GPT-6.3 Astra</span>
+      </footer>
+    </section>
+  </div>
+  <script src="card.js"></script>
+</body>
+</html>

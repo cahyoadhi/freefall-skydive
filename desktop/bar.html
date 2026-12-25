@@ -8,164 +8,8 @@
   <link rel="stylesheet" href="bar.css" />
 </head>
 <body>
-  <div id="shell" class="shell">
-    <!-- Expandable Timed Confirmation Card (only shown when YOLO mode is OFF) -->
-    <section id="confirm-card" class="panel confirm-card hidden" role="alertdialog" aria-label="Confirm sensitive action">
-      <div class="confirm-header">
-        <div class="confirm-title-row">
-          <svg class="ico warn" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M10 3.2L17.4 16.2H2.6L10 3.2Z"/>
-            <path d="M10 8V11.5"/>
-            <circle cx="10" cy="14" r="0.6" fill="currentColor"/>
-          </svg>
-          <span class="confirm-title">Review before acting</span>
-          <span id="confirm-timer" class="confirm-timer">20s</span>
-        </div>
-        <div class="confirm-progress-track">
-          <div id="confirm-progress" class="confirm-progress-fill"></div>
-        </div>
-      </div>
-      <div class="confirm-body">
-        <code id="confirm-cmd" class="confirm-cmd">click 640 420</code>
-        <p id="confirm-reason" class="confirm-reason">This action may send data or change state.</p>
-      </div>
-      <div class="confirm-actions">
-        <button id="btn-confirm-deny" class="btn-ghost" type="button">Deny (Esc)</button>
-        <button id="btn-confirm-allow" class="btn-allow" type="button">Allow once</button>
-      </div>
-    </section>
-
-    <!-- Expandable Settings Popover -->
-    <section id="settings-panel" class="panel settings-panel hidden" aria-label="Nimbus Settings">
-      <div class="panel-header">
-        <div class="panel-title-group">
-          <span class="panel-title">Nimbus</span>
-          <span id="codex-badge" class="auth-pill checking">Checking Codex…</span>
-        </div>
-        <button id="btn-close-settings" class="ico-btn subtle" type="button" title="Close settings">
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-            <path d="M5.5 5.5L14.5 14.5M14.5 5.5L5.5 14.5"/>
-          </svg>
-        </button>
-      </div>
-
-      <div class="settings-grid">
-        <label class="field">
-          <span class="field-label">Model</span>
-          <select id="sel-provider" class="select-input">
-            <option value="chatgpt:default">ChatGPT · GPT-6.3 Astra (Smartest)</option>
-            <option value="chatgpt:gpt-6.1-terra">ChatGPT · GPT-6.1 Terra (Computer Use)</option>
-            <option value="chatgpt:gpt-6-luna">ChatGPT · GPT-6 Luna (Ultra-Fast)</option>
-            <option value="openai:gpt-5">OpenAI API (gpt-5)</option>
-            <option value="anthropic:claude-sonnet-4-5">Anthropic API (Claude Sonnet)</option>
-            <option value="gemini:gemini-2.5-flash">Google Gemini (2.5 Flash)</option>
-            <option value="ollama:qwen2.5vl">Local Ollama (qwen2.5vl)</option>
-            <option value="fake:demo">Offline Demo</option>
-          </select>
-        </label>
-
-        <label class="field">
-          <span class="field-label">Language</span>
-          <select id="sel-language" class="select-input">
-            <option value="">Auto-detect</option>
-            <option value="id">Bahasa Indonesia</option>
-            <option value="ar">العربية (Arabic)</option>
-            <option value="en">English</option>
-            <option value="ja">日本語 (Japanese)</option>
-            <option value="zh">中文 (Chinese)</option>
-            <option value="es">Español (Spanish)</option>
-          </select>
-        </label>
-      </div>
-
-      <div class="settings-row">
-        <div class="setting-copy">
-          <span class="setting-name">Cursor &amp; action speed</span>
-          <span class="setting-hint">Slow lets you watch every glide; Fast responds quickest</span>
-        </div>
-        <div class="segmented" role="radiogroup" aria-label="Action speed">
-          <button type="button" class="seg-btn" data-speed="slow">Slow</button>
-          <button type="button" class="seg-btn" data-speed="default">Default</button>
-          <button type="button" class="seg-btn active" data-speed="fast">Fast</button>
-        </div>
-      </div>
-
-      <div class="settings-row">
-        <div class="setting-copy">
-          <span class="setting-name">YOLO mode (auto-approve)</span>
-          <span class="setting-hint">Skip approval popups · Esc ×2 &amp; moving mouse still stops immediately</span>
-        </div>
-        <label class="switch">
-          <input id="chk-yolo" type="checkbox" checked />
-          <span class="slider"></span>
-        </label>
-      </div>
-
-      <details class="keys-disclosure">
-        <summary>Optional API keys (only if not using ChatGPT login)</summary>
-        <div class="keys-grid">
-          <input id="key-openai" type="password" class="text-input" placeholder="OPENAI_API_KEY (optional)" autocomplete="off" />
-          <input id="key-gemini" type="password" class="text-input" placeholder="GEMINI_API_KEY (optional)" autocomplete="off" />
-          <input id="key-anthropic" type="password" class="text-input" placeholder="ANTHROPIC_API_KEY (optional)" autocomplete="off" />
-          <input id="key-openrouter" type="password" class="text-input" placeholder="OPENROUTER_API_KEY (optional)" autocomplete="off" />
-        </div>
-      </details>
-
-      <div class="settings-footer">
-        <span id="env-footnote" class="footnote">Alt+Space to summon · Esc ×2 stop</span>
-        <div class="footer-actions">
-          <button id="btn-update" class="btn-ghost" type="button" title="Pull latest Nimbus updates from GitHub">Update</button>
-          <button id="btn-clear-mem" class="btn-ghost" type="button" title="Clear session follow-up memory">Reset</button>
-          <button id="btn-quit" class="btn-ghost danger" type="button">Quit</button>
-          <button id="btn-save-settings" class="btn-primary" type="button">Save</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Result / Summary Card (shown when a task finishes) -->
-    <section id="result-card" class="panel result-card hidden" aria-live="polite">
-      <div class="result-header">
-        <div class="result-title-row">
-          <span id="result-dot" class="status-dot"></span>
-          <span id="result-title" class="result-title">Done</span>
-          <span id="result-meta" class="result-meta"></span>
-        </div>
-        <div class="result-actions">
-          <button id="btn-copy-result" class="ico-btn subtle" type="button" title="Copy summary">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="7" y="7" width="9" height="9" rx="2"/>
-              <path d="M5 13H4.5A1.5 1.5 0 0 1 3 11.5v-7A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5V5"/>
-            </svg>
-          </button>
-          <button id="btn-close-result" class="ico-btn subtle" type="button" title="Dismiss (Esc)">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-              <path d="M5.5 5.5L14.5 14.5M14.5 5.5L5.5 14.5"/>
-            </svg>
-          </button>
-        </div>
-      </div>
-      <div id="result-body" class="result-body" dir="auto"></div>
-    </section>
-
-    <!-- "Your Mouse Wins" Handover Banner (when human takes control mid-task) -->
-    <div id="handover-strip" class="handover-strip hidden" aria-live="polite">
-      <span class="status-dot paused"></span>
-      <span class="handover-text">You're in control</span>
-      <div class="handover-actions">
-        <button id="btn-resume" class="pill-mini-btn resume" type="button">Resume</button>
-        <button id="btn-handover-stop" class="pill-mini-btn" type="button">Stop</button>
-      </div>
-    </div>
-
-    <!-- Live Voice Transcript Strip (only shown during Live Voice) -->
-    <div id="activity-strip" class="activity-strip hidden" aria-live="polite">
-      <span id="activity-dot" class="status-dot"></span>
-      <span id="activity-text" class="activity-text" dir="auto"></span>
-      <span id="activity-meta" class="activity-meta"></span>
-    </div>
-
-    <!-- Main Nimbus Floating Pill Bar -->
-    <div id="pill" class="pill" data-state="idle">
+  <div id="pill-stage" class="pill-stage">
+    <div id="pill" class="pill" data-state="idle" data-live="disconnected">
       <!-- Drag grip -->
       <div class="drag-grip" title="Drag to move Nimbus" aria-hidden="true">
         <svg viewBox="0 0 10 18" fill="currentColor">
@@ -175,7 +19,7 @@
         </svg>
       </div>
 
-      <!-- Dynamic Luminous Voice Orb (click to toggle Live Voice via Codex WebRTC v3) -->
+      <!-- Dynamic Luminous Voice Orb -->
       <button id="btn-voice" class="orb-btn" type="button" title="Toggle Live Voice (ChatGPT Codex WebRTC)">
         <canvas id="orb-canvas" width="40" height="40"></canvas>
       </button>
@@ -186,13 +30,13 @@
         class="prompt-input"
         type="text"
         dir="auto"
-        placeholder="Ask Nimbus anything on screen…"
+        placeholder="Ask Nimbus anything…"
         autocomplete="off"
         spellcheck="false"
       />
 
       <!-- Compact Mode Pill -->
-      <button id="btn-mode" class="mode-pill drive" type="button" title="Cycle mode: Drive · Guide · Dry-run">
+      <button id="btn-mode" class="mode-pill drive" type="button" title="Mode: Drive · Guide · Dry-run">
         <span class="mode-dot"></span>
         <span id="mode-label">Drive</span>
       </button>
@@ -205,6 +49,14 @@
         </svg>
         <svg id="ico-stop" class="hidden" viewBox="0 0 20 20" fill="currentColor">
           <rect x="5.5" y="5.5" width="9" height="9" rx="2"/>
+        </svg>
+      </button>
+
+      <!-- Toggle Separate Floating Summary Panel -->
+      <button id="btn-card" class="ico-btn" type="button" title="Show / Hide Summary Panel">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3.2" y="4" width="13.6" height="12" rx="2.6"/>
+          <path d="M12.2 4v12"/>
         </svg>
       </button>
 

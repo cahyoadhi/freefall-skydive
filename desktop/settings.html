@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title></title>
+  <link rel="stylesheet" href="panel.css" />
+</head>
+<body>
+  <div class="stage">
+    <section class="window-card settings-card">
+      <header class="win-header">
+        <div class="win-title-group">
+          <span class="win-title">Nimbus Settings</span>
+          <span id="codex-badge" class="auth-pill checking">Checking Codex…</span>
+        </div>
+        <button id="btn-close" class="ico-btn" type="button" title="Close">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <path d="M5.5 5.5L14.5 14.5M14.5 5.5L5.5 14.5"/>
+          </svg>
+        </button>
+      </header>
+
+      <div class="settings-body">
+        <div class="settings-grid">
+          <label class="field">
+            <span class="field-label">Model</span>
+            <select id="sel-provider" class="select-input">
+              <option value="chatgpt:default">ChatGPT · GPT-6.3 Astra (Smartest)</option>
+              <option value="chatgpt:gpt-6.1-terra">ChatGPT · GPT-6.1 Terra (Computer Use)</option>
+              <option value="chatgpt:gpt-6-luna">ChatGPT · GPT-6 Luna (Ultra-Fast)</option>
+              <option value="openai:gpt-5">OpenAI API (gpt-5)</option>
+              <option value="anthropic:claude-sonnet-4-5">Anthropic API (Claude Sonnet)</option>
+              <option value="gemini:gemini-2.5-flash">Google Gemini (2.5 Flash)</option>
+              <option value="ollama:qwen2.5vl">Local Ollama (qwen2.5vl)</option>
+              <option value="fake:demo">Offline Demo</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">Language</span>
+            <select id="sel-language" class="select-input">
+              <option value="">Auto-detect</option>
+              <option value="id">Bahasa Indonesia</option>
+              <option value="ar">العربية (Arabic)</option>
+              <option value="en">English</option>
+              <option value="ja">日本語 (Japanese)</option>
+              <option value="zh">中文 (Chinese)</option>
+              <option value="es">Español (Spanish)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="settings-row">
+          <div class="setting-copy">
+            <span class="setting-name">Cursor &amp; action speed</span>
+            <span class="setting-hint">Slow lets you watch every glide; Fast responds quickest</span>
+          </div>
+          <div class="segmented" role="radiogroup">
+            <button type="button" class="seg-btn" data-speed="slow">Slow</button>
+            <button type="button" class="seg-btn" data-speed="default">Default</button>
+            <button type="button" class="seg-btn active" data-speed="fast">Fast</button>
+          </div>
+        </div>
+
+        <div class="settings-row">
+          <div class="setting-copy">
+            <span class="setting-name">YOLO mode (auto-approve)</span>
+            <span class="setting-hint">Skip popups · Esc ×2 &amp; mouse move still stop immediately</span>
+          </div>
+          <label class="switch">
+            <input id="chk-yolo" type="checkbox" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <details class="keys-disclosure">
+          <summary>Optional API keys (only if not using ChatGPT login)</summary>
+          <div class="keys-grid">
+            <input id="key-openai" type="password" class="text-input" placeholder="OPENAI_API_KEY" autocomplete="off" />
+            <input id="key-gemini" type="password" class="text-input" placeholder="GEMINI_API_KEY" autocomplete="off" />
+            <input id="key-anthropic" type="password" class="text-input" placeholder="ANTHROPIC_API_KEY" autocomplete="off" />
+            <input id="key-openrouter" type="password" class="text-input" placeholder="OPENROUTER_API_KEY" autocomplete="off" />
+          </div>
+        </details>
+      </div>
+
+      <footer class="settings-footer">
+        <span id="update-status" class="footnote">Alt+Space summon · Esc ×2 stop</span>
+        <div class="footer-actions">
+          <button id="btn-update" class="btn-ghost" type="button">Update</button>
+          <button id="btn-quit" class="btn-ghost danger" type="button">Quit</button>
+          <button id="btn-save" class="btn-primary" type="button">Save</button>
+        </div>
+      </footer>
+    </section>
+  </div>
+  <script src="settings.js"></script>
+</body>
+</html>

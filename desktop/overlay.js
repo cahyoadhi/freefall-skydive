@@ -1,5 +1,8 @@
 'use strict';
 
+const dwmPad = Number(new URLSearchParams(window.location.search).get('pad') || '0');
+document.documentElement.style.setProperty('--dwm-pad', `${dwmPad}px`);
+
 const edgeGlow = document.getElementById('edge-glow');
 const drawContent = document.getElementById('draw-content');
 const badgeLayer = document.getElementById('badge-layer');
