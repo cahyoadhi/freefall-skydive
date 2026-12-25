@@ -630,6 +630,65 @@ body {
   background: var(--accent-danger-soft);
 }
 
+/* ======================================================= Result Summary Card */
+.result-card {
+  padding: 12px 14px 13px;
+}
+
+.result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.result-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.result-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.result-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.result-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.result-body {
+  font-size: 13.5px;
+  line-height: 1.52;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow-y: auto;
+  user-select: text;
+  padding-right: 4px;
+}
+
+.result-body::-webkit-scrollbar {
+  width: 5px;
+}
+
+.result-body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 99px;
+}
+
 /* =================================================== Timed Confirmation Card */
 .confirm-card {
   border-color: rgba(245, 158, 11, 0.38);

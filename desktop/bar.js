@@ -19,6 +19,7 @@ const state = {
   env: null,
   confirmId: null,
   confirmTimer: null,
+  taskStartedAt: 0,
   lastEscAt: 0,
   settingsOpen: false,
   // WebRTC state for Codex Realtime v3
@@ -46,6 +47,13 @@ const els = {
   activityDot: document.getElementById('activity-dot'),
   activityText: document.getElementById('activity-text'),
   activityMeta: document.getElementById('activity-meta'),
+  resultCard: document.getElementById('result-card'),
+  resultDot: document.getElementById('result-dot'),
+  resultTitle: document.getElementById('result-title'),
+  resultMeta: document.getElementById('result-meta'),
+  resultBody: document.getElementById('result-body'),
+  btnCopyResult: document.getElementById('btn-copy-result'),
+  btnCloseResult: document.getElementById('btn-close-result'),
   settingsPanel: document.getElementById('settings-panel'),
   btnCloseSettings: document.getElementById('btn-close-settings'),
   codexBadge: document.getElementById('codex-badge'),
@@ -101,6 +109,26 @@ function setActivity(text, kind = 'ok', meta = '') {
   els.activityMeta.textContent = meta;
   els.activityDot.className = 'status-dot' + (kind !== 'ok' ? ' ' + kind : '');
   syncWindowHeight();
+}
+
+function showResultCard({ title = 'Done', text = '', status = 'ok', meta = '' }) {
+  if (!text) return;
+  els.resultTitle.textContent = title;
+  els.resultMeta.textContent = meta;
+  els.resultBody.textContent = text;
+  els.resultDot.className = 'status-dot' + (status !== 'ok' ? ' ' + status : '');
+  els.resultCard.classList.remove('hidden');
+  if (state.liveState !== 'connected') {
+    els.activityStrip.classList.add('hidden');
+  }
+  syncWindowHeight();
+}
+
+function hideResultCard() {
+  if (!els.resultCard.classList.contains('hidden')) {
+    els.resultCard.classList.add('hidden');
+    syncWindowHeight();
+  }
 }
 
 function renderMode() {
@@ -395,12 +423,16 @@ async function connectBridge() {
       case 'state':
         state.runState = d.state || 'idle';
         renderRunState();
-        if (d.state === 'thinking' || d.state === 'acting') {
+        if (d.state === 'thinking') {
+          state.taskStartedAt = performance.now();
+          hideResultCard();
+          if (state.liveState !== 'connected') setActivity('');
+        } else if (d.state === 'acting') {
           if (state.liveState !== 'connected') setActivity('');
         } else if (d.state === 'paused') {
           setActivity(d.message || 'Handed back to you', 'paused');
         } else if (d.message && d.error) {
-          setActivity(d.message, 'error');
+          showResultCard({ title: 'Could not finish', text: d.message, status: 'error' });
         }
         break;
       case 'step':
@@ -428,14 +460,22 @@ async function connectBridge() {
       case 'confirm.expired':
         clearConfirm();
         break;
-      case 'task.done':
+      case 'task.done': {
         state.runState = 'idle';
         renderRunState();
-        setActivity(d.summary || 'Done', d.status === 'error' ? 'error' : 'ok');
+        const elapsed = state.taskStartedAt ? ((performance.now() - state.taskStartedAt) / 1000).toFixed(1) + 's' : '';
+        const isErr = d.status === 'error' || d.status === 'stuck';
+        showResultCard({
+          title: isErr ? 'Stopped' : d.status === 'asked' ? 'Needs input' : 'Done',
+          text: d.summary || 'Completed.',
+          status: isErr ? 'error' : d.status === 'asked' ? 'paused' : 'ok',
+          meta: elapsed,
+        });
         setTimeout(() => {
           if (state.runState === 'idle') window.skydive.sendOverlay({ type: 'cursor_hide' });
         }, 2500);
         break;
+      }
       case 'live.state':
         state.liveState = d.state || 'disconnected';
         renderRunState();
@@ -470,7 +510,7 @@ async function connectBridge() {
         closeWebRTC();
         break;
       case 'error':
-        setActivity(d.message || 'Error', 'error');
+        showResultCard({ title: 'Error', text: d.message || 'Something went wrong.', status: 'error' });
         break;
     }
   };
@@ -486,6 +526,7 @@ function submitPrompt() {
   const text = els.promptInput.value.trim();
   if (!text) return;
   els.promptInput.value = '';
+  hideResultCard();
   sendBridge('task.start', { text, mode: state.settings.mode });
 }
 
@@ -583,6 +624,15 @@ els.btnSaveSettings.addEventListener('click', () => {
 els.btnQuit.addEventListener('click', () => window.skydive.quitApp());
 els.btnConfirmAllow.addEventListener('click', () => replyConfirm(true));
 els.btnConfirmDeny.addEventListener('click', () => replyConfirm(false));
+els.btnCloseResult.addEventListener('click', () => hideResultCard());
+els.btnCopyResult.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(els.resultBody.textContent || '');
+    const oldMeta = els.resultMeta.textContent;
+    els.resultMeta.textContent = 'Copied';
+    setTimeout(() => { els.resultMeta.textContent = oldMeta; }, 1200);
+  } catch {}
+});
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -601,6 +651,8 @@ window.addEventListener('keydown', (e) => {
         els.settingsPanel.classList.add('hidden');
         els.btnSettings.classList.remove('active');
         syncWindowHeight();
+      } else if (!els.resultCard.classList.contains('hidden')) {
+        hideResultCard();
       } else {
         window.skydive.sendOverlay({ type: 'clear' });
       }
@@ -630,6 +682,13 @@ window.__capturePanel = (panel) => {
       command: 'click 920 640 — Send email to team@company.com',
       reason: 'Sending external messages always pauses for your confirmation.',
       timeout_s: 15,
+    });
+  } else if (panel === 'result') {
+    showResultCard({
+      title: 'Done',
+      meta: '4.2s',
+      status: 'ok',
+      text: 'Chrome yang sudah terbuka langsung difokuskan, tab baru dibuka, dan halaman tattabisnis sudah tampil siap dipakai.',
     });
   } else if (panel === 'live') {
     state.liveState = 'connected';
