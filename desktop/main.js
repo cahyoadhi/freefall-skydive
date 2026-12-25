@@ -159,6 +159,8 @@ function createOverlayWindow() {
     transparent: true,
     frame: false,
     thickFrame: false,
+    roundedCorners: false,
+    backgroundMaterial: 'none',
     backgroundColor: '#00000000',
     hasShadow: false,
     resizable: false,
@@ -201,6 +203,8 @@ function createBarWindow() {
     transparent: true,
     frame: false,
     thickFrame: false,
+    roundedCorners: false,
+    backgroundMaterial: 'none',
     hasShadow: false,
     resizable: false,
     maximizable: false,
@@ -310,8 +314,24 @@ function registerShortcuts() {
   } catch {}
 }
 
+function readHwnd(win) {
+  if (!isWin || !win || win.isDestroyed()) return 0;
+  try {
+    const buf = win.getNativeWindowHandle();
+    return buf.length >= 8 ? Number(buf.readBigUInt64LE(0)) : buf.readUInt32LE(0);
+  } catch {
+    return 0;
+  }
+}
+
 function setupIpc() {
-  ipcMain.handle('bridge:info', () => bridgeInfo);
+  ipcMain.handle('bridge:info', () => {
+    if (!bridgeInfo) return null;
+    return {
+      ...bridgeInfo,
+      hwnds: [readHwnd(barWindow), readHwnd(overlayWindow)].filter(Boolean),
+    };
+  });
 
   ipcMain.handle('app:update', async () => {
     const res = await runSelfUpdate();

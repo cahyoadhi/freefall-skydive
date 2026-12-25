@@ -139,6 +139,59 @@ def detect_environment() -> dict[str, Any]:
     }
 
 
+def _strip_win11_chrome(hwnds: list[int]) -> None:
+    """Disable Windows 11 DWM non-client titlebar/border on frameless transparent Electron windows.
+
+    Electron 35 on Windows 11 creates `frame: false, thickFrame: false` windows with
+    GWL_STYLE=0x14000000 (WS_OVERLAPPED without WS_POPUP), causing DWM to paint a
+    31px white titlebar strip at the top edge. Setting DWMNCRP_DISABLED + WS_POPUP
+    eliminates it completely.
+    """
+    if sys.platform != "win32" or not hwnds:
+        return
+    try:
+        import ctypes
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        dwmapi = ctypes.WinDLL("dwmapi", use_last_error=True)
+        for raw_hwnd in hwnds:
+            hwnd = int(raw_hwnd)
+            if hwnd <= 0:
+                continue
+            dwmapi.DwmSetWindowAttribute(hwnd, 2, ctypes.byref(ctypes.c_int(1)), 4)
+            dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(ctypes.c_int(1)), 4)
+            dwmapi.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(ctypes.c_uint(0xFFFFFFFE)), 4)
+            st = user32.GetWindowLongW(hwnd, -16) & 0xFFFFFFFF
+            new_st = (st & ~0x00CF0000) | 0x80000000
+            signed_st = new_st if new_st < 0x80000000 else new_st - 0x100000000
+            user32.SetWindowLongW(hwnd, -16, ctypes.c_long(signed_st))
+            user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
+    except Exception:
+        pass
+
+
+class _ResilientCaptureBackend:
+    """Retries transient 1-frame Windows GDI BitBlt hiccups before reporting capture loss."""
+
+    def __init__(self, inner, retries: int = 5, delay_s: float = 0.06):
+        self._inner = inner
+        self.name = getattr(inner, "name", "auto")
+        self._retries = retries
+        self._delay_s = delay_s
+
+    def grab(self, display, max_edge: int):
+        last_exc = None
+        for attempt in range(self._retries):
+            try:
+                return self._inner.grab(display, max_edge)
+            except Exception as exc:
+                last_exc = exc
+                if attempt + 1 < self._retries:
+                    time.sleep(self._delay_s)
+        assert last_exc is not None
+        raise last_exc
+
+
 def _list_open_windows_win32() -> list[tuple[int, str, str]]:
     """Return visible top-level non-Nimbus windows on Windows as (hwnd, title, exe_stem)."""
     if sys.platform != "win32":
@@ -562,7 +615,7 @@ class NimbusBridge:
             if not displays:
                 raise RuntimeError("No active display detected")
             display = next((d for d in displays if d.is_main), displays[0])
-            cap_backend = make_capture_backend("auto")
+            cap_backend = _ResilientCaptureBackend(make_capture_backend("auto"))
             ring = FrameRing(cfg.ring_size)
             capturer = Capturer(
                 cap_backend,
@@ -857,6 +910,9 @@ class NimbusBridge:
         data = msg.get("data") if isinstance(msg.get("data"), dict) else {}
 
         if kind == "hello":
+            hwnds = data.get("hwnds")
+            if isinstance(hwnds, list):
+                _strip_win11_chrome([int(h) for h in hwnds if isinstance(h, (int, float)) and h > 0])
             await self.send(
                 "ready",
                 env=detect_environment(),

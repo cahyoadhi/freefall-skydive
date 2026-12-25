@@ -489,7 +489,7 @@ async function connectBridge() {
 
   ws.onopen = () => {
     state.connected = true;
-    sendBridge('hello');
+    sendBridge('hello', { hwnds: info.hwnds || [] });
   };
 
   ws.onmessage = (ev) => {
