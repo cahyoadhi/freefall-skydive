@@ -657,6 +657,7 @@ class NimbusBridge:
         self._task = None
         self._active_brain = None
         if not silent:
+            await self.send("ui.show")
             await self.send("state", state="idle", message="Stopped")
             await self.send("overlay.clear")
 
@@ -666,7 +667,11 @@ class NimbusBridge:
         live_input = mode == "drive"
         speed = str(self.settings.get("speed") or "fast")
 
+        # Hide Nimbus windows BEFORE capturing Turn 1 so the screenshot is 100% clean
+        # and the AI can never accidentally click or interact with Nimbus itself.
+        await self.send("ui.hide")
         await self.send("state", state="thinking", mode=mode, task=text, provider=cfg.provider)
+        await asyncio.sleep(0.16)
 
         clock = SessionClock()
         killswitch = KillSwitch()
@@ -898,6 +903,7 @@ class NimbusBridge:
                 except Exception:
                     pass
             self._killswitch = None
+            await self.send("ui.show")
             if delegation_id and self._live_backend is not None:
                 try:
                     await self._live_backend.send_tool_result(

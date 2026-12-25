@@ -287,14 +287,25 @@ async function connectBridge() {
         renderRunState();
         if (d.state === 'thinking') {
           state.taskStartedAt = performance.now();
+          window.nimbus.setTaskRunning(true);
           window.nimbus.sendCard({ type: 'task.start', task: d.task || '', provider: d.provider || state.settings.provider });
         } else if (d.state === 'paused') {
+          window.nimbus.setTaskRunning(false);
           window.nimbus.sendCard({ type: 'handover', active: true, autoShow: true });
         } else if (d.state === 'acting') {
+          window.nimbus.setTaskRunning(true);
           window.nimbus.sendCard({ type: 'handover', active: false, state: 'acting' });
         } else if (d.state === 'idle') {
+          window.nimbus.setTaskRunning(false);
           window.nimbus.sendCard({ type: 'handover', active: false, state: 'idle' });
         }
+        break;
+      case 'ui.hide':
+        els.promptInput.blur();
+        window.nimbus.setTaskRunning(true);
+        break;
+      case 'ui.show':
+        window.nimbus.setTaskRunning(false);
         break;
       case 'cursor':
         window.nimbus.sendOverlay({ type: 'cursor', ...d });
@@ -310,6 +321,7 @@ async function connectBridge() {
         window.nimbus.blurBar();
         break;
       case 'confirm.request':
+        window.nimbus.setTaskRunning(false);
         window.nimbus.sendCard({ type: 'confirm.request', ...d, autoShow: true });
         break;
       case 'confirm.expired':
@@ -318,6 +330,7 @@ async function connectBridge() {
       case 'task.done': {
         state.runState = 'idle';
         renderRunState();
+        window.nimbus.setTaskRunning(false);
         const elapsed = state.taskStartedAt ? ((performance.now() - state.taskStartedAt) / 1000).toFixed(1) + 's' : '';
         window.nimbus.sendCard({
           type: 'task.done',
@@ -358,6 +371,7 @@ async function connectBridge() {
         closeWebRTC();
         break;
       case 'error':
+        window.nimbus.setTaskRunning(false);
         window.nimbus.sendCard({ type: 'error', message: d.message || 'Something went wrong.', autoShow: true });
         break;
     }
@@ -365,6 +379,7 @@ async function connectBridge() {
 
   ws.onclose = () => {
     state.connected = false;
+    window.nimbus.setTaskRunning(false);
     closeWebRTC();
   };
 }
@@ -374,12 +389,14 @@ function submitPrompt(overrideText) {
   const text = (typeof overrideText === 'string' ? overrideText : els.promptInput.value).trim();
   if (!text) return;
   if (typeof overrideText !== 'string') els.promptInput.value = '';
+  window.nimbus.setTaskRunning(true);
   sendBridge('task.start', { text, mode: state.settings.mode });
 }
 
 function stopEverything() {
   sendBridge('task.stop');
   if (state.liveState !== 'disconnected') sendBridge('live.stop');
+  window.nimbus.setTaskRunning(false);
   window.nimbus.sendOverlay({ type: 'clear' });
   window.nimbus.sendCard({ type: 'handover', active: false, state: 'idle' });
 }

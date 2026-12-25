@@ -18,6 +18,7 @@ let tray = null;
 let bridgeProc = null;
 let bridgeInfo = null;
 let isQuitting = false;
+let hiddenForTask = false;
 const sessionToken = crypto.randomBytes(24).toString('hex');
 
 // On Windows 11, DWM paints a 31px pale caption strip at y=0..31 on frameless transparent
@@ -165,6 +166,21 @@ function applyWinShape(win, rect) {
   } catch {}
 }
 
+function showWindowClean(win, rect, focus = false) {
+  if (!win || win.isDestroyed()) return;
+  if (rect) applyWinShape(win, rect);
+  if (focus) {
+    win.show();
+    win.focus();
+  } else {
+    win.showInactive();
+  }
+}
+
+const BAR_SHAPE = { x: 4, y: DWM_PAD, width: BAR_WIN_W - 8, height: BAR_WIN_H - DWM_PAD };
+const CARD_SHAPE = { x: 4, y: DWM_PAD, width: CARD_WIN_W - 8, height: CARD_WIN_H - DWM_PAD };
+const SETTINGS_SHAPE = { x: 4, y: DWM_PAD, width: SETTINGS_WIN_W - 8, height: SETTINGS_WIN_H - DWM_PAD };
+
 function protectShortcuts(win) {
   win.webContents.on('before-input-event', (event, input) => {
     const key = (input.key || '').toLowerCase();
@@ -228,9 +244,10 @@ function createOverlayWindow() {
 
 function createBarWindow() {
   const primary = screen.getPrimaryDisplay();
-  const { x, y, width, height } = primary.workArea;
+  const { x, y, width } = primary.workArea;
+  // Default top-center so Nimbus stays out of the way of taskbars, docks, and main app canvas
   const startX = Math.round(x + (width - BAR_WIN_W) / 2);
-  const startY = Math.round(y + height - BAR_WIN_H - 8);
+  const startY = Math.round(y + 8 - DWM_PAD);
 
   barWindow = new BrowserWindow({
     x: startX,
@@ -257,6 +274,7 @@ function createBarWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      backgroundThrottling: false,
     },
   });
 
@@ -268,7 +286,7 @@ function createBarWindow() {
   barWindow.once('ready-to-show', () => {
     if (!barWindow || barWindow.isDestroyed()) return;
     // Slice off y=0..DWM_PAD so Win11 DWM can NEVER draw a white caption strip!
-    applyWinShape(barWindow, { x: 4, y: DWM_PAD, width: BAR_WIN_W - 8, height: BAR_WIN_H - DWM_PAD });
+    applyWinShape(barWindow, BAR_SHAPE);
     barWindow.show();
   });
 
@@ -282,10 +300,10 @@ function createBarWindow() {
 
 function createCardWindow() {
   const primary = screen.getPrimaryDisplay();
-  const { x, y, width, height } = primary.workArea;
-  // Separate floating companion card docked neatly bottom-right (freely draggable!)
+  const { x, y, width } = primary.workArea;
+  // Separate floating companion card docked neatly top-right (freely draggable!)
   const startX = Math.round(x + width - CARD_WIN_W - 14);
-  const startY = Math.round(y + height - CARD_WIN_H - 14);
+  const startY = Math.round(y + 8 - DWM_PAD);
 
   cardWindow = new BrowserWindow({
     x: startX,
@@ -321,7 +339,7 @@ function createCardWindow() {
   cardWindow.loadFile(path.join(__dirname, 'card.html'), { query: { pad: String(DWM_PAD) } });
 
   cardWindow.once('ready-to-show', () => {
-    applyWinShape(cardWindow, { x: 4, y: DWM_PAD, width: CARD_WIN_W - 8, height: CARD_WIN_H - DWM_PAD });
+    applyWinShape(cardWindow, CARD_SHAPE);
   });
 
   cardWindow.on('close', (e) => {
@@ -334,13 +352,14 @@ function createCardWindow() {
 
 function createSettingsWindow() {
   const primary = screen.getPrimaryDisplay();
-  const { x, y, width, height } = primary.workArea;
+  const { x, y, width } = primary.workArea;
   const startX = Math.round(x + (width - SETTINGS_WIN_W) / 2);
-  const startY = Math.round(y + height - BAR_CONTENT_H - SETTINGS_WIN_H - 18);
+  // Open neatly below the top-center pill
+  const startY = Math.round(y + BAR_CONTENT_H + 22 - DWM_PAD);
 
   settingsWindow = new BrowserWindow({
     x: startX,
-    y: Math.max(y, startY),
+    y: startY,
     width: SETTINGS_WIN_W,
     height: SETTINGS_WIN_H,
     title: '',
@@ -372,7 +391,7 @@ function createSettingsWindow() {
   settingsWindow.loadFile(path.join(__dirname, 'settings.html'), { query: { pad: String(DWM_PAD) } });
 
   settingsWindow.once('ready-to-show', () => {
-    applyWinShape(settingsWindow, { x: 4, y: DWM_PAD, width: SETTINGS_WIN_W - 8, height: SETTINGS_WIN_H - DWM_PAD });
+    applyWinShape(settingsWindow, SETTINGS_SHAPE);
   });
 
   settingsWindow.on('close', (e) => {
@@ -429,8 +448,8 @@ function toggleWindow(win, focus = false) {
   if (win.isVisible()) {
     win.hide();
   } else {
-    if (focus) win.show();
-    else win.showInactive();
+    const shape = win === cardWindow ? CARD_SHAPE : (win === settingsWindow ? SETTINGS_SHAPE : BAR_SHAPE);
+    showWindowClean(win, shape, focus);
   }
 }
 
@@ -439,8 +458,8 @@ function toggleBarVisibility() {
   if (barWindow.isVisible()) {
     barWindow.hide();
   } else {
-    barWindow.show();
-    barWindow.focus();
+    hiddenForTask = false;
+    showWindowClean(barWindow, BAR_SHAPE, true);
     barWindow.webContents.send('bar:focus-input');
   }
 }
@@ -450,8 +469,8 @@ function registerShortcuts() {
   try {
     globalShortcut.register(summonKey, () => {
       if (!barWindow || barWindow.isDestroyed()) return;
-      if (!barWindow.isVisible()) barWindow.show();
-      barWindow.focus();
+      hiddenForTask = false;
+      showWindowClean(barWindow, BAR_SHAPE, true);
       barWindow.webContents.send('bar:focus-input');
     });
   } catch {}
@@ -491,23 +510,40 @@ function setupIpc() {
   // Broadcast UI events between Bar <-> Separate Summary Card <-> Separate Settings Window
   ipcMain.on('card:event', (_ev, msg) => {
     if (!cardWindow || cardWindow.isDestroyed()) return;
-    if (msg && msg.autoShow && !cardWindow.isVisible()) {
-      cardWindow.showInactive();
+    if (msg && msg.autoShow) {
+      if (hiddenForTask) {
+        hiddenForTask = false;
+        showWindowClean(barWindow, BAR_SHAPE, false);
+      }
+      if (!cardWindow.isVisible()) {
+        showWindowClean(cardWindow, CARD_SHAPE, false);
+      }
     }
     cardWindow.webContents.send('card:event', msg);
   });
 
+  ipcMain.on('task:running', (_ev, running) => {
+    if (running) {
+      hiddenForTask = true;
+      for (const w of [barWindow, cardWindow, settingsWindow]) {
+        if (w && !w.isDestroyed() && w.isVisible()) w.hide();
+      }
+    } else if (hiddenForTask) {
+      hiddenForTask = false;
+      showWindowClean(barWindow, BAR_SHAPE, false);
+    }
+  });
+
   ipcMain.on('card:toggle', () => toggleWindow(cardWindow, false));
   ipcMain.on('card:hide', () => { if (cardWindow && !cardWindow.isDestroyed()) cardWindow.hide(); });
-  ipcMain.on('card:show', () => { if (cardWindow && !cardWindow.isDestroyed()) cardWindow.showInactive(); });
+  ipcMain.on('card:show', () => showWindowClean(cardWindow, CARD_SHAPE, false));
 
   ipcMain.on('settings:toggle', () => {
     if (!settingsWindow || settingsWindow.isDestroyed()) return;
     if (settingsWindow.isVisible()) {
       settingsWindow.hide();
     } else {
-      settingsWindow.show();
-      settingsWindow.focus();
+      showWindowClean(settingsWindow, SETTINGS_SHAPE, true);
     }
   });
   ipcMain.on('settings:hide', () => { if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.hide(); });

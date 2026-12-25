@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('nimbus', {
   checkUpdate: () => ipcRenderer.invoke('app:update'),
   blurBar: () => ipcRenderer.send('bar:blur'),
   hideBar: () => ipcRenderer.send('bar:hide'),
+  setTaskRunning: (running) => ipcRenderer.send('task:running', Boolean(running)),
   quitApp: () => ipcRenderer.send('bar:quit'),
   // Separate Summary Card window controls
   sendCard: (msg) => ipcRenderer.send('card:event', msg),
