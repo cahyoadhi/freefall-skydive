@@ -401,9 +401,10 @@ def _display_point2(cmd: Command, mapping: Mapping | None) -> tuple[float, float
 class ObservableExecutor(Executor):
     """Wraps Freefall's Executor to mirror smooth cursor motion and annotations to Nimbus's overlay."""
 
-    def __init__(self, *args, on_visual=None, mode: str = "drive", speed: str = "fast", **kwargs):
+    def __init__(self, *args, on_visual=None, on_say=None, mode: str = "drive", speed: str = "fast", **kwargs):
         super().__init__(*args, **kwargs)
         self._on_visual = on_visual
+        self._on_say = on_say
         self._mode = mode
         self._speed = speed
         self._ribbon_keytip_until: float = 0.0
@@ -411,6 +412,10 @@ class ObservableExecutor(Executor):
     async def execute(self, cmd: Command, frame=None) -> ExecResult:
         mapping = Mapping.for_frame(frame) if frame is not None else None
         args = getattr(cmd, "args", None) or {}
+        if cmd.verb == "say" and self._on_say:
+            msg = str(args.get("text") or args.get("message") or "").strip()
+            if msg:
+                self._on_say(msg)
         pt = _display_point(cmd, mapping)
 
         # In Guide mode, never post mutating desktop input; only draw/point.
@@ -619,10 +624,12 @@ class NimbusBridge:
         cfg.max_seconds = max(cfg.max_seconds, 300.0)
         cfg.codex_effort = "medium"
         speed = str(s.get("speed") or "fast")
+        # Keep screenshots crisp (1600px, quality 80) so small dashboard numbers/tables are
+        # readable on Turn 1 without burning turns looping on `inspect`.
+        cfg.max_edge = max(cfg.max_edge, 1600)
+        cfg.jpeg_quality = max(cfg.jpeg_quality, 80)
         if speed == "fast":
             cfg.fps = max(cfg.fps, 8.0)
-            cfg.max_edge = min(cfg.max_edge, 1280)
-            cfg.jpeg_quality = max(cfg.jpeg_quality, 72)
             cfg.app_response_timeout_s = min(cfg.app_response_timeout_s, 0.75)
         elif speed == "slow":
             cfg.fps = min(cfg.fps, 4.0)
@@ -837,6 +844,7 @@ class NimbusBridge:
             )
             capturer.start()
 
+            spoken_notes: list[str] = []
             provider = get_provider(cfg.provider, cfg)
             decider = get_decider(cfg.decider, cfg)
             exec_backend = make_input_backend(live_input)
@@ -848,6 +856,7 @@ class NimbusBridge:
                 mode=mode,
                 speed=speed,
                 on_visual=lambda kind, payload: self.send_threadsafe(kind, payload),
+                on_say=lambda msg: spoken_notes.append(msg),
             )
 
             gate = SafetyGate(
@@ -917,11 +926,13 @@ class NimbusBridge:
             brain.hints.append(
                 "Rules for speed and accuracy: "
                 "(1) ALWAYS use `open \"AppName\"` (e.g. `open \"Chrome\"`, `open \"Excel\"`) to launch or focus apps — NEVER press `win` or `alt+tab`. "
-                "(2) If an app like Chrome or Excel is ALREADY open/visible, NEVER launch a duplicate window; click its address bar or press ctrl+t for a new tab. "
-                "(3) NEVER emit `wait` more than once in a row when the screen hasn't changed — act directly on what is visible or call `open \"AppName\"`. "
-                "(4) If any modal, overlay, promo banner, or popup blocks the page (e.g. Shopee Seller popups), FIRST close ONLY the popup "
+                "(2) Maximize real mouse interaction: click visible browser tabs, buttons, menus, dropdowns, and rows directly with `click X Y` / `double X Y`, and SCROLL DOWN (`scroll X Y 0 450`) with the mouse whenever a dashboard, table, or web page may have more items below the fold. "
+                "(3) NEVER call `inspect` more than once on the same area! If you still need more info, scroll the page or click the element with the mouse, then answer. "
+                "(4) If an app like Chrome is ALREADY open/visible with the target tab visible, click that tab directly instead of opening a new window or re-typing the URL. "
+                "(5) NEVER emit `wait` more than once in a row when the screen hasn't changed — act directly on what is visible or call `open \"AppName\"`. "
+                "(6) If any modal, overlay, promo banner, or popup blocks the page (e.g. Shopee Seller popups), FIRST close ONLY the popup "
                 "(click the center of its `×` / Close / 'Tutup' / 'Nanti' button, or press `escape` if no close button works) and end your turn to see the fresh screenshot before acting on the page underneath. "
-                "(5) Keep waits short (wait 600 to wait 1500 max; never wait 5000) and call `freefall_commands` ONLY ONCE per turn."
+                "(7) When finishing, put the COMPLETE, concrete answer directly inside `done \"...\"` (not just a short generic title) and call `freefall_commands` ONLY ONCE per turn."
             )
 
             started_at = time.monotonic()
@@ -955,6 +966,9 @@ class NimbusBridge:
                     or ""
                 )
             ).strip()
+            last_say = redact(spoken_notes[-1]).strip() if spoken_notes else ""
+            if last_say and (not raw_summary or len(last_say) > len(raw_summary) + 12):
+                raw_summary = last_say
             if not raw_summary:
                 if outcome == "max_turns":
                     raw_summary = "Reached the step limit before finishing. Send a short follow-up to continue."

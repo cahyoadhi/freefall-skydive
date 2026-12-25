@@ -101,8 +101,8 @@ function renderRunState() {
   els.promptInput.placeholder = busy ? 'Steer Nimbus mid-task…' : 'Ask Nimbus anything…';
 
   window.nimbus.sendOverlay({
-    type: 'border',
-    active: busy || state.liveState === 'connected',
+    type: 'peek',
+    active: busy,
     mode: state.liveState === 'connected' ? 'live' : state.settings.mode,
   });
 }

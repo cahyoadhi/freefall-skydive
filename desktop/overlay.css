@@ -19,35 +19,77 @@ body {
   pointer-events: none;
 }
 
-.edge-glow {
+/* Top-edge Dynamic-Island Peek indicator while Nimbus works (click-through, no full-screen border) */
+.peek-pill {
   position: fixed;
-  top: var(--dwm-pad, 0px);
-  left: 0;
-  right: 0;
-  bottom: 0;
-  border: 2px solid transparent;
-  box-shadow: inset 0 0 0 0 transparent;
-  transition: border-color 280ms ease, box-shadow 280ms ease;
+  top: calc(var(--dwm-pad, 0px) + 6px);
+  left: 50%;
+  transform: translateX(-50%) translateY(0);
+  height: 30px;
+  padding: 0 13px 0 10px;
+  border-radius: 999px;
+  background: rgba(14, 16, 22, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.44);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  z-index: 60;
+  opacity: 1;
+  transition: opacity 180ms ease, transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.edge-glow.active.live {
-  border-color: rgba(16, 185, 129, 0.52);
-  box-shadow: inset 0 0 28px rgba(16, 185, 129, 0.14);
+.peek-pill.hidden {
+  opacity: 0 !important;
+  transform: translateX(-50%) translateY(-10px);
 }
 
-.edge-glow.active.drive {
-  border-color: rgba(56, 189, 248, 0.48);
-  box-shadow: inset 0 0 24px rgba(56, 189, 248, 0.12);
+.peek-spinner {
+  width: 14px;
+  height: 14px;
+  color: #38BDF8;
+  flex-shrink: 0;
+  animation: peekSpin 900ms linear infinite;
 }
 
-.edge-glow.active.dry-run {
-  border-color: rgba(245, 158, 11, 0.42);
-  box-shadow: inset 0 0 20px rgba(245, 158, 11, 0.10);
+.peek-track {
+  opacity: 0.22;
 }
 
-.edge-glow.active.guide {
-  border-color: rgba(167, 139, 250, 0.48);
-  box-shadow: inset 0 0 22px rgba(167, 139, 250, 0.12);
+.peek-pill.live .peek-spinner {
+  color: #10B981;
+}
+
+.peek-pill.guide .peek-spinner {
+  color: #A78BFA;
+}
+
+.peek-pill.dry-run .peek-spinner {
+  color: #F59E0B;
+}
+
+.peek-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #F5F7FA;
+}
+
+.peek-sep {
+  color: rgba(255, 255, 255, 0.28);
+  font-size: 11px;
+}
+
+.peek-hint {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #B4BCC9;
+}
+
+@keyframes peekSpin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .draw-layer,
@@ -96,19 +138,17 @@ body {
 /* Soft Cursor Trail Dot */
 .trail-dot {
   position: fixed;
-  width: 10px;
-  height: 10px;
-  margin-left: -5px;
-  margin-top: -5px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  margin-top: -4.5px;
   border-radius: 50%;
-  background: rgba(56, 189, 248, 0.45);
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.42);
   animation: trailFade 420ms ease-out forwards;
 }
 
 .trail-dot.dry-run {
-  background: rgba(245, 158, 11, 0.45);
-  box-shadow: 0 0 12px rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.42);
 }
 
 /* Click Ripple */

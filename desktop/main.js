@@ -236,9 +236,22 @@ function createOverlayWindow() {
   if (isWin) {
     applyWinShape(overlayWindow, { x: 0, y: DWM_PAD, width, height });
   }
+  // Keep overlay visible to the human user (peek pill + virtual cursor), while excluding it
+  // from OS screen capture so the AI planner always sees a 100% clean desktop screenshot.
+  try {
+    overlayWindow.setContentProtection(true);
+  } catch {}
   overlayWindow.setIgnoreMouseEvents(true, { forward: true });
   overlayWindow.setAlwaysOnTop(true, isMac ? 'screen-saver' : 'pop-up-menu');
   if (isMac) overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  overlayWindow.on('show', () => {
+    if (!overlayWindow || overlayWindow.isDestroyed()) return;
+    if (isWin) applyWinShape(overlayWindow, { x: 0, y: DWM_PAD, width, height });
+    try {
+      overlayWindow.setContentProtection(true);
+    } catch {}
+    overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+  });
   overlayWindow.loadFile(path.join(__dirname, 'overlay.html'), { query: { pad: String(DWM_PAD) } });
 }
 
@@ -567,7 +580,7 @@ function setupIpc() {
       overlayWindow.hide();
       return;
     }
-    if (msg && msg.type === 'border' && !msg.active) {
+    if (msg && (msg.type === 'border' || msg.type === 'peek') && !msg.active) {
       overlayWindow.webContents.send('overlay:event', msg);
       return;
     }
@@ -642,6 +655,18 @@ app.whenReady().then(async () => {
         } else if (target === 'live') {
           await barWindow.webContents.executeJavaScript(`window.__captureLive && window.__captureLive()`);
           await new Promise((r) => setTimeout(r, 400));
+        } else if (target === 'peek') {
+          win = overlayWindow;
+          const b = screen.getPrimaryDisplay().bounds;
+          cropW = 360;
+          cropH = 60;
+          overlayWindow.showInactive();
+          overlayWindow.webContents.send('overlay:event', { type: 'peek', active: true, mode: 'drive' });
+          await new Promise((r) => setTimeout(r, 400));
+          const img = await win.webContents.capturePage({ x: Math.round((b.width - cropW) / 2), y: cropY, width: cropW, height: cropH });
+          fs.writeFileSync(outPath, img.toPNG());
+          console.log('CAPTURED:', outPath);
+          return;
         }
         const img = await win.webContents.capturePage({ x: 0, y: cropY, width: cropW, height: cropH });
         fs.writeFileSync(outPath, img.toPNG());

@@ -3,7 +3,8 @@
 const dwmPad = Number(new URLSearchParams(window.location.search).get('pad') || '0');
 document.documentElement.style.setProperty('--dwm-pad', `${dwmPad}px`);
 
-const edgeGlow = document.getElementById('edge-glow');
+const peekPill = document.getElementById('peek-pill');
+const peekLabel = document.getElementById('peek-label');
 const drawContent = document.getElementById('draw-content');
 const badgeLayer = document.getElementById('badge-layer');
 const trailLayer = document.getElementById('trail-layer');
@@ -134,9 +135,17 @@ function drawAnnotation(d) {
 window.nimbus.onOverlayEvent((msg) => {
   if (!msg || !msg.type) return;
   switch (msg.type) {
-    case 'border':
-      edgeGlow.className = 'edge-glow' + (msg.active ? ` active ${msg.mode || 'drive'}` : '');
+    case 'peek':
+    case 'border': {
+      const mode = msg.mode || 'drive';
+      if (msg.active) {
+        peekPill.className = `peek-pill ${mode}`;
+        peekLabel.textContent = mode === 'guide' ? 'Nimbus guiding' : mode === 'dry-run' ? 'Nimbus dry-run' : 'Nimbus working';
+      } else {
+        peekPill.className = 'peek-pill hidden';
+      }
       break;
+    }
     case 'cursor':
       moveCursor(msg);
       break;
@@ -149,7 +158,7 @@ window.nimbus.onOverlayEvent((msg) => {
     case 'clear':
       clearAnnotations();
       aiCursor.classList.add('hidden');
-      edgeGlow.className = 'edge-glow';
+      peekPill.className = 'peek-pill hidden';
       lastPos = null;
       break;
   }

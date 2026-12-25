@@ -133,6 +133,8 @@ _MAC_OPEN_LINES = """- To open an app or a folder, or to switch to an app, write
 _WIN_START_LINE = """- Press win to open Start, ctrl+l for the browser address bar, ctrl+t for a new tab and alt+tab to switch apps."""
 _WIN_OPEN_LINES = """- To open an app or a URL, or to focus an already-open app window, write open "Name" (e.g. open "Excel", open "Chrome", open "https://example.com"). Never press win or alt+tab to launch or switch apps.
 - Prefer keyboard shortcuts inside the focused app: ctrl+l for the browser address bar, ctrl+t for a new tab, ctrl+n for a new window/document."""
+_WIN_MENU_LINE = """- Use app menus by keyboard, never by clicking the menu bar: press the item's shortcut (ctrl+o, ctrl+s), or press alt to reach the menu bar, then the arrow keys and return."""
+_WIN_MOUSE_LINE = """- Use the mouse directly on visible tabs, buttons, menus, icons, popups, and scroll areas (`click X Y`, `double X Y`, `scroll X Y 0 450`, `drag X1 Y1 X2 Y2`). Use keyboard shortcuts (`ctrl+l`, `ctrl+t`, `ctrl+c`, `ctrl+v`) when faster, and scroll with the mouse whenever lists or dashboards continue below the fold."""
 OPEN_COMMAND_LINE = (
     'open "https://example.com" or open "mailto:user@example.com" (draft only, never sends; encode spaces as %20)\n'
     'open "Name"               (open an app or folder, or switch to an app: open "Safari")\n'
@@ -294,8 +296,10 @@ def system_prompt(
             "wait MS ", OPEN_COMMAND_LINE + "wait MS ", 1
         )
     elif app_client and not guide and platform == "windows":
-        prompt = prompt.replace(_WIN_START_LINE, _WIN_OPEN_LINES).replace(
-            "wait MS ", WIN_OPEN_COMMAND_LINE + "wait MS ", 1
+        prompt = (
+            prompt.replace(_WIN_START_LINE, _WIN_OPEN_LINES)
+            .replace(_WIN_MENU_LINE, _WIN_MOUSE_LINE)
+            .replace("wait MS ", WIN_OPEN_COMMAND_LINE + "wait MS ", 1)
         )
     if not draw:
         prompt = prompt.replace(DRAW_SECTION, "")

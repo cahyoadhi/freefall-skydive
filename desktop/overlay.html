@@ -7,7 +7,16 @@
   <link rel="stylesheet" href="overlay.css" />
 </head>
 <body>
-  <div id="edge-glow" class="edge-glow"></div>
+  <!-- Subtle top-center peek indicator while Nimbus is working (click-through, no full-screen border) -->
+  <div id="peek-pill" class="peek-pill hidden" aria-hidden="true">
+    <svg class="peek-spinner" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle class="peek-track" cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.8"/>
+      <path class="peek-arc" d="M8 2.5A5.5 5.5 0 0 1 13.5 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>
+    <span id="peek-label" class="peek-label">Nimbus working</span>
+    <span class="peek-sep">·</span>
+    <span class="peek-hint">Esc ×2</span>
+  </div>
 
   <!-- On-screen drawings & annotations SVG layer with crisp arrowhead defs -->
   <svg id="draw-layer" class="draw-layer" xmlns="http://www.w3.org/2000/svg">
