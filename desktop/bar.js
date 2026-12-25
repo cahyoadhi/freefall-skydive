@@ -67,6 +67,7 @@ const els = {
   keyGemini: document.getElementById('key-gemini'),
   keyAnthropic: document.getElementById('key-anthropic'),
   keyOpenrouter: document.getElementById('key-openrouter'),
+  btnUpdate: document.getElementById('btn-update'),
   btnClearMem: document.getElementById('btn-clear-mem'),
   btnSaveSettings: document.getElementById('btn-save-settings'),
   btnQuit: document.getElementById('btn-quit'),
@@ -81,19 +82,35 @@ const els = {
   remoteAudio: document.getElementById('remote-audio'),
 };
 
+let ignoringMouse = true;
+const INTERACTIVE_SELECTOR = '.pill, .panel, .activity-strip, .handover-strip';
+
+function updateMousePassthrough(clientX, clientY) {
+  const el = document.elementFromPoint(clientX, clientY);
+  const overUI = Boolean(el && el.closest(INTERACTIVE_SELECTOR));
+  const shouldIgnore = !overUI;
+  if (shouldIgnore !== ignoringMouse) {
+    ignoringMouse = shouldIgnore;
+    window.nimbus.setIgnoreMouse(shouldIgnore);
+  }
+}
+
+window.addEventListener('mousemove', (e) => {
+  if (e.buttons > 0) return;
+  updateMousePassthrough(e.clientX, e.clientY);
+});
+
+window.addEventListener('mouseleave', (e) => {
+  if (e.buttons > 0) return;
+  if (!ignoringMouse) {
+    ignoringMouse = true;
+    window.nimbus.setIgnoreMouse(true);
+  }
+});
+
 function syncWindowHeight() {
-  requestAnimationFrame(() => {
-    let visible = 0;
-    let total = 48;
-    for (const child of els.shell.children) {
-      if (!child.classList.contains('hidden')) {
-        total += Math.ceil(child.getBoundingClientRect().height);
-        visible += 1;
-      }
-    }
-    if (visible > 1) total += (visible - 1) * 8;
-    window.nimbus.resizeBar(640, Math.max(106, total));
-  });
+  // Window stays fixed at 640x560 with click-through above the pill,
+  // avoiding Win11 DWM white titlebar artifacts from dynamic setResizable/setBounds.
 }
 
 function sendBridge(type, data = {}) {
@@ -673,11 +690,39 @@ document.querySelectorAll('.seg-btn').forEach((btn) => {
   });
 });
 
+async function triggerUpdate() {
+  if (els.btnUpdate) {
+    els.btnUpdate.disabled = true;
+    els.btnUpdate.textContent = 'Checking…';
+  }
+  try {
+    const res = await window.nimbus.checkUpdate();
+    if (res.status === 'updated') {
+      showResultCard({ title: 'Updating Nimbus', text: res.message, status: 'ok' });
+    } else if (res.status === 'up-to-date') {
+      showResultCard({ title: 'Nimbus is up to date', text: res.message, status: 'ok' });
+    } else {
+      showResultCard({ title: 'Update failed', text: res.message || 'Unknown error.', status: 'error' });
+    }
+  } catch (err) {
+    showResultCard({ title: 'Update failed', text: err.message || String(err), status: 'error' });
+  } finally {
+    if (els.btnUpdate) {
+      els.btnUpdate.disabled = false;
+      els.btnUpdate.textContent = 'Update';
+    }
+  }
+}
+
+if (els.btnUpdate) {
+  els.btnUpdate.addEventListener('click', triggerUpdate);
+}
+
 els.btnClearMem.addEventListener('click', () => {
   sendBridge('history.clear');
   hideResultCard();
   els.btnClearMem.textContent = 'Cleared';
-  setTimeout(() => { els.btnClearMem.textContent = 'Reset context'; }, 1200);
+  setTimeout(() => { els.btnClearMem.textContent = 'Reset'; }, 1200);
 });
 
 els.btnSaveSettings.addEventListener('click', () => {
@@ -744,6 +789,7 @@ window.addEventListener('keydown', (e) => {
 
 window.nimbus.onFocusInput(() => els.promptInput.focus());
 window.nimbus.onHotkeyStop(() => stopEverything());
+window.nimbus.onTriggerUpdate(() => triggerUpdate());
 
 window.__capturePanel = (panel) => {
   if (panel === 'settings') {

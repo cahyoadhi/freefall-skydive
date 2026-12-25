@@ -4,7 +4,7 @@ const { app, BrowserWindow, globalShortcut, ipcMain, screen, Tray, Menu, nativeI
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 
 const isMac = process.platform === 'darwin';
 const isWin = process.platform === 'win32';
@@ -18,8 +18,11 @@ let bridgeInfo = null;
 let isQuitting = false;
 const sessionToken = crypto.randomBytes(24).toString('hex');
 
+// Fixed generous canvas so we NEVER call setResizable() or setBounds() on Windows 11
+// (toggling setResizable/setBounds on frameless transparent Win11 windows triggers a
+// 31px white DWM titlebar artifact). Transparent regions above the pill are click-through.
 const BAR_WIDTH = 640;
-const BAR_COLLAPSED_HEIGHT = 122;
+const BAR_HEIGHT = 560;
 
 function resolvePythonBin() {
   if (process.env.NIMBUS_PYTHON && fs.existsSync(process.env.NIMBUS_PYTHON)) {
@@ -39,6 +42,42 @@ function resolvePythonBin() {
     }
   }
   return isWin ? 'python' : 'python3';
+}
+
+function execAsync(cmd, args, cwd = REPO_ROOT) {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { cwd, windowsHide: true, timeout: 60000 }, (err, stdout, stderr) => {
+      resolve({ ok: !err, code: err ? err.code : 0, stdout: (stdout || '').trim(), stderr: (stderr || '').trim() });
+    });
+  });
+}
+
+async function runSelfUpdate() {
+  const fetchRes = await execAsync('git', ['fetch', 'origin', 'main']);
+  if (!fetchRes.ok) {
+    return { status: 'error', message: fetchRes.stderr || 'Failed to reach GitHub (git fetch failed).' };
+  }
+  const localHead = (await execAsync('git', ['rev-parse', '--short', 'HEAD'])).stdout;
+  const remoteHead = (await execAsync('git', ['rev-parse', '--short', 'origin/main'])).stdout;
+  if (localHead && remoteHead && localHead === remoteHead) {
+    return { status: 'up-to-date', message: `Already up to date (${localHead}).` };
+  }
+
+  const diffFiles = (await execAsync('git', ['diff', '--name-only', 'HEAD..origin/main'])).stdout;
+  const pullRes = await execAsync('git', ['pull', '--ff-only', 'origin', 'main']);
+  if (!pullRes.ok) {
+    return { status: 'error', message: pullRes.stderr || 'Could not fast-forward pull (local changes present).' };
+  }
+
+  if (diffFiles.includes('pyproject.toml')) {
+    const py = resolvePythonBin();
+    await execAsync(py, ['-m', 'pip', 'install', '-e', '.']);
+  }
+  if (diffFiles.includes('desktop/package.json')) {
+    await execAsync(isWin ? 'npm.cmd' : 'npm', ['install'], __dirname);
+  }
+
+  return { status: 'updated', message: `Updated ${localHead} → ${remoteHead}. Restarting Nimbus…`, restart: true };
 }
 
 function startBridge() {
@@ -85,18 +124,14 @@ function startBridge() {
             };
             resolve(bridgeInfo);
           }
-        } catch {
-          // ignore non-json stdout
-        }
+        } catch {}
       }
     });
 
     bridgeProc.stderr.on('data', (chunk) => {
       const txt = chunk.toString('utf8');
       stderrBuf += txt;
-      if (process.argv.includes('--dev')) {
-        process.stderr.write('[nimbus] ' + txt);
-      }
+      if (process.argv.includes('--dev')) process.stderr.write('[nimbus] ' + txt);
     });
 
     bridgeProc.on('exit', (code) => {
@@ -117,8 +152,9 @@ function createOverlayWindow() {
   overlayWindow = new BrowserWindow({
     x,
     y,
-    width,
-    height,
+    // 1px inset avoids Windows 11 DWM treating the window as a native snap/fullscreen frame
+    width: Math.max(100, width - 1),
+    height: Math.max(100, height - 1),
     title: '',
     transparent: true,
     frame: false,
@@ -134,7 +170,6 @@ function createOverlayWindow() {
     skipTaskbar: true,
     alwaysOnTop: true,
     show: false,
-    enableLargerThanScreen: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -155,13 +190,13 @@ function createBarWindow() {
   const primary = screen.getPrimaryDisplay();
   const { x, y, width, height } = primary.workArea;
   const startX = Math.round(x + (width - BAR_WIDTH) / 2);
-  const startY = Math.round(y + height - BAR_COLLAPSED_HEIGHT - 22);
+  const startY = Math.max(y + 8, Math.round(y + height - BAR_HEIGHT - 14));
 
   barWindow = new BrowserWindow({
     x: startX,
     y: startY,
     width: BAR_WIDTH,
-    height: BAR_COLLAPSED_HEIGHT,
+    height: BAR_HEIGHT,
     title: '',
     transparent: true,
     frame: false,
@@ -172,6 +207,7 @@ function createBarWindow() {
     minimizable: false,
     skipTaskbar: false,
     alwaysOnTop: true,
+    show: false,
     icon: path.join(__dirname, isWin ? 'nimbus.ico' : 'nimbus.png'),
     backgroundColor: '#00000000',
     webPreferences: {
@@ -186,7 +222,15 @@ function createBarWindow() {
   if (isMac) {
     barWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   }
+  // Start with click-through enabled for empty transparent areas; renderer toggles off over UI elements
+  barWindow.setIgnoreMouseEvents(true, { forward: true });
   barWindow.loadFile(path.join(__dirname, 'bar.html'));
+
+  barWindow.once('ready-to-show', () => {
+    if (barWindow && !barWindow.isDestroyed()) {
+      barWindow.show();
+    }
+  });
 
   barWindow.on('close', (e) => {
     if (!isQuitting) {
@@ -208,6 +252,15 @@ function createTray() {
     {
       label: 'Toggle Nimbus Bar',
       click: () => toggleBarVisibility(),
+    },
+    {
+      label: 'Check for Updates',
+      click: () => {
+        if (barWindow) {
+          if (!barWindow.isVisible()) barWindow.show();
+          barWindow.webContents.send('app:trigger-update');
+        }
+      },
     },
     {
       label: 'Emergency Stop (Esc ×2)',
@@ -260,17 +313,30 @@ function registerShortcuts() {
 function setupIpc() {
   ipcMain.handle('bridge:info', () => bridgeInfo);
 
-  ipcMain.on('bar:resize', (_ev, { width, height }) => {
+  ipcMain.handle('app:update', async () => {
+    const res = await runSelfUpdate();
+    if (res.restart) {
+      setTimeout(() => {
+        isQuitting = true;
+        if (bridgeProc) {
+          try { bridgeProc.kill(); } catch {}
+        }
+        app.relaunch();
+        if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.destroy();
+        if (barWindow && !barWindow.isDestroyed()) barWindow.destroy();
+        app.exit(0);
+      }, 1200);
+    }
+    return res;
+  });
+
+  ipcMain.on('bar:set-ignore-mouse', (_ev, ignore) => {
     if (!barWindow || barWindow.isDestroyed()) return;
-    const bounds = barWindow.getBounds();
-    const newW = Math.max(440, Math.min(720, Math.round(width || BAR_WIDTH)));
-    const newH = Math.max(96, Math.min(680, Math.round(height || BAR_COLLAPSED_HEIGHT)));
-    const bottomAnchor = bounds.y + bounds.height;
-    const primary = screen.getDisplayMatching(bounds).workArea;
-    const newY = Math.max(primary.y + 12, bottomAnchor - newH);
-    barWindow.setResizable(true);
-    barWindow.setBounds({ x: bounds.x, y: newY, width: newW, height: newH }, false);
-    barWindow.setResizable(false);
+    if (ignore) {
+      barWindow.setIgnoreMouseEvents(true, { forward: true });
+    } else {
+      barWindow.setIgnoreMouseEvents(false);
+    }
   });
 
   ipcMain.on('bar:blur', () => {
@@ -333,9 +399,21 @@ app.whenReady().then(async () => {
       try {
         if (panel && barWindow) {
           await barWindow.webContents.executeJavaScript(`window.__capturePanel && window.__capturePanel(${JSON.stringify(panel)})`);
-          await new Promise((r) => setTimeout(r, 500));
+          await new Promise((r) => setTimeout(r, 450));
         }
-        const img = await barWindow.webContents.capturePage();
+        // Crop tightly around visible UI elements inside the fixed 640x560 canvas
+        const rect = await barWindow.webContents.executeJavaScript(`(() => {
+          const shell = document.getElementById('shell');
+          let top = 9999;
+          for (const el of shell.children) {
+            if (!el.classList.contains('hidden')) {
+              top = Math.min(top, el.getBoundingClientRect().top);
+            }
+          }
+          const y = Math.max(0, Math.floor(top) - 22);
+          return { x: 0, y, width: ${BAR_WIDTH}, height: Math.max(96, ${BAR_HEIGHT} - y) };
+        })()`);
+        const img = await barWindow.webContents.capturePage(rect);
         fs.writeFileSync(outPath, img.toPNG());
         console.log('CAPTURED:', outPath);
       } catch (e) {

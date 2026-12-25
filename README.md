@@ -68,6 +68,10 @@ Creates Desktop & Start Menu shortcuts (**Nimbus**) with zero console window.
 Paste this into Claude Code, Codex, or Antigravity on another machine:
 > Clone `https://github.com/cahyoadhi/nimbus`, run `./install-mac.sh` (or `.\install-win.ps1` on Windows), verify `codex login status` shows ChatGPT, and launch Nimbus.
 
+### Updating Nimbus
+- **1-click inside the app:** Open **Settings → Update** (or right-click the **Nimbus** tray icon → **Check for Updates**). Nimbus pulls the latest commits from GitHub, updates dependencies if needed, and restarts automatically.
+- **Or via terminal:** run `./update-nimbus.sh` (macOS) or `.\update-nimbus.ps1` (Windows).
+
 ---
 
 ## Modes & Controls
