@@ -16,10 +16,12 @@ const state = {
     mode: 'drive',
     speed: 'fast',
     language: '',
+    voice: '',
     yolo_mode: true,
     confirm_risky: false,
   },
   env: null,
+  voices: { loading: true, available: false, selected: '', voices: [] },
   taskStartedAt: 0,
   lastEscAt: 0,
   pc: null,
@@ -260,13 +262,24 @@ async function connectBridge() {
         state.settings = { ...state.settings, ...(d.settings || {}) };
         renderMode();
         renderRunState();
-        window.nimbus.syncSettings({ env: state.env, settings: state.settings });
+        window.nimbus.syncSettings({ env: state.env, settings: state.settings, voices: state.voices });
         window.nimbus.sendCard({ type: 'meta', provider: state.settings.provider });
+        break;
+      case 'voices.list':
+        state.voices = {
+          loading: false,
+          available: Boolean(d.available),
+          selected: d.selected || '',
+          voices: Array.isArray(d.voices) ? d.voices : [],
+          error: d.error || '',
+        };
+        if (state.voices.selected) state.settings.voice = state.voices.selected;
+        window.nimbus.syncSettings({ env: state.env, settings: state.settings, voices: state.voices });
         break;
       case 'settings.saved':
         state.settings = { ...state.settings, ...(d.settings || {}) };
         renderMode();
-        window.nimbus.syncSettings({ env: state.env, settings: state.settings });
+        window.nimbus.syncSettings({ env: state.env, settings: state.settings, voices: state.voices });
         window.nimbus.sendCard({ type: 'meta', provider: state.settings.provider });
         break;
       case 'state':
@@ -398,7 +411,10 @@ els.btnVoice.addEventListener('click', () => {
 });
 
 els.btnCard.addEventListener('click', () => window.nimbus.toggleCard());
-els.btnSettings.addEventListener('click', () => window.nimbus.toggleSettings());
+els.btnSettings.addEventListener('click', () => {
+  window.nimbus.toggleSettings();
+  if (!state.voices.voices.length) sendBridge('voices.list');
+});
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -422,7 +438,10 @@ window.nimbus.onBarAction((msg) => {
   else if (msg.type === 'task.resume') sendBridge('task.resume');
   else if (msg.type === 'task.stop') stopEverything();
   else if (msg.type === 'task.start') submitPrompt(msg.text || '');
-  else if (msg.type === 'settings.request') window.nimbus.syncSettings({ env: state.env, settings: state.settings });
+  else if (msg.type === 'settings.request') {
+    window.nimbus.syncSettings({ env: state.env, settings: state.settings, voices: state.voices });
+    if (!state.voices.voices.length) sendBridge('voices.list');
+  }
 });
 
 window.nimbus.onFocusInput(() => els.promptInput.focus());

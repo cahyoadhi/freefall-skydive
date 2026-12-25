@@ -293,16 +293,60 @@ html, body {
   padding: 13px 15px 6px;
   overflow-y: auto;
 }
+.settings-body::-webkit-scrollbar { width: 5px; }
+.settings-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); border-radius: 99px; }
 
 .settings-grid {
   display: grid;
   grid-template-columns: 1.4fr 1fr;
   gap: 10px;
-  margin-bottom: 12px;
+  margin-bottom: 11px;
 }
 
 .field { display: flex; flex-direction: column; gap: 5px; }
+.field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .field-label { font-size: 11.5px; font-weight: 500; color: var(--text-secondary); }
+.field-hint { font-size: 11px; color: var(--text-muted); }
+
+.voice-field { margin-bottom: 11px; }
+.voice-control { display: flex; align-items: center; gap: 8px; }
+.voice-control .select-input { flex: 1; min-width: 0; }
+
+.voice-preview-btn {
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-field);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 550;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.voice-preview-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
+.voice-preview-btn:hover:not(:disabled) { background: var(--bg-field-hover); border-color: rgba(255, 255, 255, 0.22); }
+.voice-preview-btn.playing {
+  background: var(--accent-live-soft);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #6EE7B7;
+}
+.voice-preview-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.voice-preview-btn:focus-visible,
+.select-input:focus-visible,
+.text-input:focus-visible,
+.btn-primary:focus-visible,
+.btn-ghost:focus-visible,
+.seg-btn:focus-visible,
+.ico-btn:focus-visible {
+  outline: 2px solid var(--accent-drive);
+  outline-offset: 1px;
+}
 
 .select-input, .text-input {
   height: 34px;
@@ -315,8 +359,9 @@ html, body {
   font-size: 12.5px;
   outline: none;
 }
+.select-input:disabled { opacity: 0.6; cursor: not-allowed; }
 .select-input:focus, .text-input:focus { border-color: var(--accent-drive); }
-.select-input option { background: #14161D; color: #F5F7FA; }
+.select-input option, .select-input optgroup { background: #14161D; color: #F5F7FA; }
 
 .settings-row {
   display: flex;
@@ -333,14 +378,15 @@ html, body {
 
 .segmented {
   display: inline-flex;
-  padding: 2px;
-  border-radius: 9px;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 10px;
   background: rgba(10, 11, 15, 0.75);
   border: 1px solid var(--border-subtle);
 }
 .seg-btn {
   height: 26px;
-  padding: 0 9px;
+  padding: 0 10px;
   border: none;
   border-radius: 7px;
   background: transparent;

@@ -36,7 +36,7 @@ const CARD_WIN_W = CARD_CONTENT_W + 28;
 const CARD_WIN_H = DWM_PAD + CARD_CONTENT_H + 28;
 
 const SETTINGS_CONTENT_W = 472;
-const SETTINGS_CONTENT_H = 408;
+const SETTINGS_CONTENT_H = 474;
 const SETTINGS_WIN_W = SETTINGS_CONTENT_W + 28;
 const SETTINGS_WIN_H = DWM_PAD + SETTINGS_CONTENT_H + 28;
 
@@ -590,7 +590,15 @@ app.whenReady().then(async () => {
           cropW = SETTINGS_WIN_W;
           cropH = SETTINGS_WIN_H - DWM_PAD;
           settingsWindow.show();
-          await new Promise((r) => setTimeout(r, 400));
+          // Wait for live ChatGPT voices to populate (up to 6s) before capturing
+          for (let i = 0; i < 30; i++) {
+            const loaded = await settingsWindow.webContents.executeJavaScript(
+              `(() => { const s = document.getElementById('sel-voice'); return s && !s.disabled && s.options.length > 1; })()`
+            );
+            if (loaded) break;
+            await new Promise((r) => setTimeout(r, 200));
+          }
+          await new Promise((r) => setTimeout(r, 250));
         } else if (target === 'live') {
           await barWindow.webContents.executeJavaScript(`window.__captureLive && window.__captureLive()`);
           await new Promise((r) => setTimeout(r, 400));

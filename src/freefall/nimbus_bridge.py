@@ -68,6 +68,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "speed": "fast",  # slow | default | fast
     "keep_focus": True,
     "language": "",
+    "voice": "",
     "confirm_risky": False,
     "yolo_mode": True,
     "openai_api_key": "",
@@ -508,6 +509,9 @@ class NimbusBridge:
         self._live_transport: BridgeCallTransport | None = None
         self._live_task: asyncio.Task | None = None
         self._offer_future: asyncio.Future[str] | None = None
+        self._voices_cache: dict[str, Any] | None = None
+        self._voices_lock = asyncio.Lock()
+        self._warm_task: asyncio.Task | None = None
 
     async def send(self, event_type: str, **data: Any) -> None:
         payload = json.dumps({"type": event_type, "ts": time.time(), "data": data}, separators=(",", ":"))
@@ -941,6 +945,66 @@ class NimbusBridge:
                     await prov.warm()
         except Exception:
             pass
+        await self._load_and_push_voices()
+
+    async def _read_chatgpt_voices(self) -> dict[str, Any]:
+        """Read available ChatGPT Live voices and the active selection via Codex app-server."""
+        try:
+            cfg = self._build_config()
+            planner = chatgpt.create("", cfg)
+            client = await planner._client()
+            res = await client.request("account/voiceSettings/read", {}, timeout=15)
+            selected = str((res or {}).get("selected") or "")
+            raw_voices = (res or {}).get("voices") or []
+            voices = []
+            for item in raw_voices:
+                if not isinstance(item, dict) or not item.get("voice"):
+                    continue
+                voices.append(
+                    {
+                        "voice": str(item["voice"]),
+                        "name": str(item.get("name") or item["voice"]),
+                        "description": str(item.get("description") or ""),
+                        "accent": str(item.get("accent") or ""),
+                        "previewUrl": str(item.get("previewUrl") or ""),
+                    }
+                )
+            payload = {"available": True, "selected": selected, "voices": voices}
+            self._voices_cache = payload
+            if selected and self.settings.get("voice") != selected:
+                self.settings = save_ui_settings({"voice": selected})
+            return payload
+        except Exception as exc:
+            return {
+                "available": False,
+                "selected": str(self.settings.get("voice") or ""),
+                "voices": [],
+                "error": redact(str(exc)),
+            }
+
+    async def _write_chatgpt_voice(self, voice: str) -> tuple[bool, str]:
+        """Persist the selected ChatGPT Live voice to the user's ChatGPT account via Codex."""
+        voice = voice.strip()
+        if not voice:
+            return False, "Empty voice id"
+        try:
+            cfg = self._build_config()
+            planner = chatgpt.create("", cfg)
+            client = await planner._client()
+            await client.request("account/voiceSettings/write", {"voice": voice}, timeout=15)
+            if self._voices_cache is not None:
+                self._voices_cache["selected"] = voice
+            return True, ""
+        except Exception as exc:
+            return False, redact(str(exc))
+
+    async def _load_and_push_voices(self, *, force: bool = False) -> None:
+        async with self._voices_lock:
+            if self._voices_cache is not None and not force:
+                await self.send("voices.list", **self._voices_cache)
+                return
+            payload = await self._read_chatgpt_voices()
+            await self.send("voices.list", **payload)
 
     # ------------------------------------------------------------ message router
     async def handle(self, raw: str) -> None:
@@ -957,10 +1021,28 @@ class NimbusBridge:
                 env=detect_environment(),
                 settings=mask_settings(self.settings),
             )
-            asyncio.create_task(self._warm_provider())
+            self._warm_task = asyncio.create_task(self._warm_provider())
+        elif kind == "voices.list":
+            asyncio.create_task(self._load_and_push_voices(force=bool(data.get("force"))))
         elif kind == "settings.update":
+            prev_voice = str(
+                (self._voices_cache or {}).get("selected") or self.settings.get("voice") or ""
+            )
+            requested_voice = str(data.get("voice") or "").strip() if "voice" in data else ""
+            voice_changed = bool(requested_voice and requested_voice != prev_voice)
+            if voice_changed:
+                ok, err = await self._write_chatgpt_voice(requested_voice)
+                if not ok:
+                    data = {k: v for k, v in data.items() if k != "voice"}
+                    await self.send("error", message=f"Could not switch voice: {err}")
+                    voice_changed = False
             self.settings = save_ui_settings(data)
             await self.send("settings.saved", settings=mask_settings(self.settings))
+            if voice_changed:
+                if self._voices_cache is not None:
+                    await self.send("voices.list", **self._voices_cache)
+                if self._live_backend is not None:
+                    asyncio.create_task(self.start_live_voice())
         elif kind == "task.start":
             await self.start_task(str(data.get("text") or ""), mode_override=data.get("mode"))
         elif kind == "task.resume":
@@ -990,6 +1072,13 @@ class NimbusBridge:
             await self.send("pong")
 
     async def close(self) -> None:
+        if self._warm_task is not None and not self._warm_task.done():
+            self._warm_task.cancel()
+            try:
+                await asyncio.wait_for(self._warm_task, timeout=1.0)
+            except Exception:
+                pass
+        self._warm_task = None
         await self.stop_live_voice(silent=True)
         await self.stop_task(silent=True)
 

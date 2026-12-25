@@ -221,3 +221,74 @@ def test_confirm_ui_matches_safety_gate_signature():
         assert sent == []
 
     asyncio.run(run())
+
+
+def test_voice_list_and_update_uses_codex_voice_settings(monkeypatch, tmp_path):
+    from freefall import nimbus_bridge
+
+    monkeypatch.setattr(nimbus_bridge, "SETTINGS_PATH", tmp_path / "config.json")
+    monkeypatch.setattr(nimbus_bridge, "LEGACY_SETTINGS_PATH", tmp_path / "legacy.json")
+
+    class VoiceFakeClient:
+        def __init__(self):
+            self.selected = "juniper"
+            self.writes: list[str] = []
+
+        async def request(self, method: str, params: dict, timeout: float = 15):
+            if method == "account/voiceSettings/read":
+                return {
+                    "selected": self.selected,
+                    "voices": [
+                        {
+                            "voice": "juniper",
+                            "name": "Juniper",
+                            "description": "Open and upbeat",
+                            "accent": "English (United States)",
+                            "previewUrl": "https://persistent.oaistatic.com/voice/previews/juniper.en.bidibidi.m4a",
+                        },
+                        {
+                            "voice": "cove",
+                            "name": "Cove",
+                            "description": "Composed and direct",
+                            "accent": "English (United States)",
+                            "previewUrl": "https://persistent.oaistatic.com/voice/previews/cove.en.bidibidi.m4a",
+                        },
+                    ],
+                }
+            if method == "account/voiceSettings/write":
+                self.writes.append(params["voice"])
+                self.selected = params["voice"]
+                return {}
+            return {}
+
+    fake_client = VoiceFakeClient()
+
+    class FakePlanner:
+        async def _client(self):
+            return fake_client
+
+    monkeypatch.setattr(nimbus_bridge.chatgpt, "create", lambda model, cfg: FakePlanner())
+
+    async def run():
+        sent: list[dict] = []
+
+        class FakeWS:
+            async def send(self, payload: str):
+                sent.append(json.loads(payload))
+
+        bridge = nimbus_bridge.NimbusBridge(FakeWS())
+        await bridge._load_and_push_voices()
+        assert sent[-1]["type"] == "voices.list"
+        assert sent[-1]["data"]["available"] is True
+        assert sent[-1]["data"]["selected"] == "juniper"
+        assert len(sent[-1]["data"]["voices"]) == 2
+
+        sent.clear()
+        await bridge.handle(json.dumps({"type": "settings.update", "data": {"voice": "cove"}}))
+        assert fake_client.writes == ["cove"]
+        saved = [m for m in sent if m["type"] == "settings.saved"]
+        assert saved and saved[-1]["data"]["settings"]["voice"] == "cove"
+        listed = [m for m in sent if m["type"] == "voices.list"]
+        assert listed and listed[-1]["data"]["selected"] == "cove"
+
+    asyncio.run(run())

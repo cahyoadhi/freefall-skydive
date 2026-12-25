@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' https://persistent.oaistatic.com; style-src 'self' 'unsafe-inline'; script-src 'self';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title></title>
   <link rel="stylesheet" href="panel.css" />
@@ -49,6 +49,28 @@
               <option value="es">Español (Spanish)</option>
             </select>
           </label>
+        </div>
+
+        <div class="field voice-field">
+          <div class="field-head">
+            <label class="field-label" for="sel-voice">Live Voice (ChatGPT)</label>
+            <span id="voice-meta" class="field-hint">Orb voice mode · 0 API key</span>
+          </div>
+          <div class="voice-control">
+            <select id="sel-voice" class="select-input" disabled>
+              <option value="">Loading ChatGPT voices…</option>
+            </select>
+            <button id="btn-voice-preview" class="voice-preview-btn" type="button" disabled title="Preview selected voice">
+              <svg id="ico-play" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path d="M6.75 4.85a.85.85 0 0 1 1.29-.73l8.1 5.15a.85.85 0 0 1 0 1.44l-8.1 5.15a.85.85 0 0 1-1.29-.73V4.85z"/>
+              </svg>
+              <svg id="ico-stop" class="hidden" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <rect x="5.5" y="5.5" width="9" height="9" rx="1.8"/>
+              </svg>
+              <span id="voice-preview-label">Preview</span>
+            </button>
+          </div>
+          <audio id="voice-preview-audio" preload="none"></audio>
         </div>
 
         <div class="settings-row">
