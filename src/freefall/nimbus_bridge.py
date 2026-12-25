@@ -48,6 +48,7 @@ from .config import Config, load_config
 from .decide import get_decider
 from .live.bridge import BridgeCallTransport
 from .live.chatgpt import ChatGPTLiveBackend, voice_prompt
+from .live_excel import build_live_excel, is_excel_build_request
 from .providers import chatgpt, get_provider
 from .providers._http import aclose_all
 from .providers.base import ProviderError
@@ -354,6 +355,7 @@ class ObservableExecutor(Executor):
         self._on_visual = on_visual
         self._mode = mode
         self._speed = speed
+        self._ribbon_keytip_until: float = 0.0
 
     async def execute(self, cmd: Command, frame=None) -> ExecResult:
         mapping = Mapping.for_frame(frame) if frame is not None else None
@@ -446,6 +448,16 @@ class ObservableExecutor(Executor):
                     else:
                         os.startfile(target)  # type: ignore[attr-defined]
                         res.opened_kind = "app"
+                        # Wait briefly until the newly launched app window appears so the planner
+                        # does not burn 6-8 turns emitting `wait 1200`.
+                        for _ in range(16):
+                            if self.killswitch.stopped:
+                                break
+                            await asyncio.sleep(0.25)
+                            appeared = _focus_existing_app_win32(target)
+                            if appeared:
+                                res.opened_app = appeared
+                                break
                 elif sys.platform == "darwin":
                     subprocess.Popen(["open", "-a", target], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     res.opened_kind = "app"
@@ -485,7 +497,25 @@ class ObservableExecutor(Executor):
             except Exception:
                 pass
 
-        return await super().execute(cmd, frame)
+        res = await super().execute(cmd, frame)
+
+        # Reliable UI pacing on live desktop:
+        # 1) After Alt+... (Office Ribbon KeyTips / menu activation), wait ~220ms so Excel/Word
+        #    actually displays KeyTips before follow-up letters (`b`, `a`, `h`) fire.
+        # 2) After a click/double-click, pause ~50ms so focus lands before a `type` line runs.
+        if self.live and res.error is None and not self.killswitch.stopped:
+            if cmd.verb == "press":
+                raw_low = cmd.raw.lower()
+                if "alt" in raw_low or "option" in raw_low:
+                    self._ribbon_keytip_until = time.monotonic() + 3.0
+                    await asyncio.sleep(0.22)
+                elif time.monotonic() < self._ribbon_keytip_until:
+                    await asyncio.sleep(0.11)
+            elif cmd.verb in ("click", "double"):
+                self._ribbon_keytip_until = 0.0
+                await asyncio.sleep(0.05)
+
+        return res
 
 
 class NimbusBridge:
@@ -531,6 +561,11 @@ class NimbusBridge:
         cfg.decider = str(s.get("decider") or "local")
         cfg.stt_language = str(s.get("language") or "")
         cfg.confirmations = (not bool(s.get("yolo_mode", True))) and bool(s.get("confirm_risky", False))
+        # Give Nimbus generous room for multi-step desktop workflows (never cut off at turn 10)
+        # and use medium reasoning effort for noticeably sharper visual grounding & planning.
+        cfg.max_turns = max(cfg.max_turns, 28)
+        cfg.max_seconds = max(cfg.max_seconds, 300.0)
+        cfg.codex_effort = "medium"
         speed = str(s.get("speed") or "fast")
         if speed == "fast":
             cfg.fps = max(cfg.fps, 8.0)
@@ -644,6 +679,35 @@ class NimbusBridge:
         outcome = "done"
 
         try:
+            open_wins_now = _list_open_windows_win32()
+            # Live Animated Excel fast-lane: when user asks to create, design, or beautify
+            # a local Excel spreadsheet in Drive mode, drive Excel LIVE on screen instead of
+            # fragile pixel-clicking across Ribbon menus.
+            if live_input and is_excel_build_request(text, open_windows=open_wins_now, recent_history=self._history):
+                monitor = UserInputMonitor(
+                    killswitch,
+                    on_user_input=None,
+                    on_kill=lambda: self.send_threadsafe("state", {"state": "idle", "message": "Stopped (Esc ×2)"}),
+                ).start()
+                await self.send("bar.blur")
+                await self.send("state", state="acting", mode=mode, task=text, provider=cfg.provider)
+                excel_res = await build_live_excel(
+                    text,
+                    cfg,
+                    speed=speed,
+                    killswitch=killswitch,
+                    recent_history=self._history,
+                    on_step=lambda note: self.send_threadsafe("step", {"text": note}),
+                )
+                outcome = "stopped" if killswitch.stopped else "done"
+                summary = "Stopped before finishing." if killswitch.stopped else str(excel_res.get("summary") or "Excel workbook created.")
+                if outcome == "done":
+                    self._history.append((text, summary))
+                    self._history = self._history[-MAX_HISTORY:]
+                await self.send("task.done", status=outcome, summary=summary, mode=mode)
+                await self.send("state", state="idle", message=summary, error=False)
+                return
+
             displays = list_displays()
             if not displays:
                 raise RuntimeError("No active display detected")
@@ -745,12 +809,12 @@ class NimbusBridge:
                 brain.hints.append(f"Already open windows (frontmost first): {win_list}")
             brain.hints.append(
                 "Rules for speed and accuracy: "
-                "(1) If an app like Chrome or Excel is ALREADY open/visible, NEVER launch a duplicate window, NEVER press `alt+tab`, and NEVER press Win+search — "
-                "use `open \"Chrome\"` to focus the existing window, or click its address bar / press ctrl+t for a new tab. "
-                "(2) To open a website URL in an already-open Chrome, click the Chrome address bar directly (or focus Chrome then ctrl+t), type the URL, and press enter. "
-                "(3) If any modal, overlay, promo banner, or popup blocks the page (e.g. Shopee Seller popups), FIRST close ONLY the popup "
+                "(1) ALWAYS use `open \"AppName\"` (e.g. `open \"Chrome\"`, `open \"Excel\"`) to launch or focus apps — NEVER press `win` or `alt+tab`. "
+                "(2) If an app like Chrome or Excel is ALREADY open/visible, NEVER launch a duplicate window; click its address bar or press ctrl+t for a new tab. "
+                "(3) NEVER emit `wait` more than once in a row when the screen hasn't changed — act directly on what is visible or call `open \"AppName\"`. "
+                "(4) If any modal, overlay, promo banner, or popup blocks the page (e.g. Shopee Seller popups), FIRST close ONLY the popup "
                 "(click the center of its `×` / Close / 'Tutup' / 'Nanti' button, or press `escape` if no close button works) and end your turn to see the fresh screenshot before acting on the page underneath. "
-                "(4) Keep waits short (wait 600 to wait 1500 max; never wait 5000) and call `freefall_commands` ONLY ONCE per turn."
+                "(5) Keep waits short (wait 600 to wait 1500 max; never wait 5000) and call `freefall_commands` ONLY ONCE per turn."
             )
 
             started_at = time.monotonic()

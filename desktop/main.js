@@ -80,7 +80,11 @@ async function runSelfUpdate() {
     return { status: 'error', message: pullRes.stderr || 'Could not fast-forward pull (local changes present).' };
   }
   if (diffFiles.includes('pyproject.toml')) {
-    await execAsync(resolvePythonBin(), ['-m', 'pip', 'install', '-e', '.']);
+    const py = resolvePythonBin();
+    const pipRes = await execAsync(py, ['-m', 'pip', 'install', '-e', '.']);
+    if (!pipRes.ok) {
+      await execAsync('uv', ['pip', 'install', '--python', py, '-e', '.']);
+    }
   }
   if (diffFiles.includes('desktop/package.json')) {
     await execAsync(isWin ? 'npm.cmd' : 'npm', ['install'], __dirname);
