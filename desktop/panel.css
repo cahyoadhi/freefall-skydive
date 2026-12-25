@@ -122,6 +122,8 @@ html, body {
   cursor: pointer;
 }
 .ico-btn:hover { background: var(--bg-field-hover); color: var(--text-primary); }
+.ico-btn.speak-on { color: #6EE7B7; }
+.ico-btn.speak-on:hover { background: var(--accent-live-soft); color: #A7F3D0; }
 .ico-btn svg { width: 15px; height: 15px; }
 
 /* =================================================== Summary Feed & Bubbles */
@@ -256,7 +258,7 @@ html, body {
 }
 .mini-btn:hover { background: var(--bg-field-hover); color: var(--text-primary); }
 .mini-btn.primary { background: var(--accent-drive); border-color: transparent; color: #0B1220; }
-.mini-btn.allow { background: var(--accent-live); border-color: transparent; color: #FFFFFF; }
+.mini-btn.allow { background: var(--accent-live); border-color: transparent; color: #042F2E; }
 
 .card-footer {
   padding: 9px 12px;

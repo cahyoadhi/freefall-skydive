@@ -292,3 +292,38 @@ def test_voice_list_and_update_uses_codex_voice_settings(monkeypatch, tmp_path):
         assert listed and listed[-1]["data"]["selected"] == "cove"
 
     asyncio.run(run())
+
+
+def test_text_reply_tts_cleaning_voice_selection_and_toggle(monkeypatch, tmp_path):
+    from freefall import nimbus_bridge
+
+    monkeypatch.setattr(nimbus_bridge, "SETTINGS_PATH", tmp_path / "config.json")
+    monkeypatch.setattr(nimbus_bridge, "LEGACY_SETTINGS_PATH", tmp_path / "legacy.json")
+
+    cleaned = nimbus_bridge._clean_text_for_speech(
+        "**Template keuangan** sudah dibuat!\nSaved: C:\\Users\\Admin\\Documents\\Nimbus\\keuangan.xlsx"
+    )
+    assert "Saved:" not in cleaned
+    assert "C:\\" not in cleaned
+    assert "**" not in cleaned
+    assert "Template keuangan sudah dibuat!" in cleaned
+
+    assert nimbus_bridge._pick_tts_voice("Template keuangan sudah selesai dibuat.") == "id-ID-GadisNeural"
+    assert nimbus_bridge._pick_tts_voice("تم إنشاء الملف بنجاح") == "ar-SA-ZariyahNeural"
+    assert nimbus_bridge._pick_tts_voice("Closed all extra browser tabs cleanly.") == "en-US-AriaNeural"
+
+    async def run():
+        sent: list[dict] = []
+
+        class FakeWS:
+            async def send(self, payload: str):
+                sent.append(json.loads(payload))
+
+        bridge = nimbus_bridge.NimbusBridge(FakeWS())
+        assert bridge.settings["speak_replies"] is True
+
+        await bridge.handle(json.dumps({"type": "settings.update", "data": {"speak_replies": False}}))
+        assert bridge.settings["speak_replies"] is False
+        assert any(m["type"] == "tts.stop" for m in sent)
+
+    asyncio.run(run())

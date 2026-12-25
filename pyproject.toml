@@ -65,6 +65,7 @@ dependencies = [
   "mss==10.2.0",
   "openpyxl==3.1.5",
   "et-xmlfile==2.0.0",
+  "edge-tts==7.4.2",
   "pyobjc-core==13.1; sys_platform == 'darwin'",
   "pyobjc-framework-Cocoa==13.1; sys_platform == 'darwin'",
   "pyobjc-framework-Quartz==13.1; sys_platform == 'darwin'",

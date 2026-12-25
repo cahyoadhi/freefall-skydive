@@ -18,8 +18,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import json
 import os
+import re
 import secrets
 import signal
 import sys
@@ -70,6 +72,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "keep_focus": True,
     "language": "",
     "voice": "",
+    "speak_replies": True,
+    "tts_voice": "auto-female",
     "confirm_risky": False,
     "yolo_mode": True,
     "openai_api_key": "",
@@ -78,6 +82,53 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "openrouter_api_key": "",
 }
 MAX_HISTORY = 6
+
+_ID_HINT_WORDS = re.compile(
+    r"\b(sudah|selesai|berhasil|dibuat|dibuka|ditutup|tabel|keuangan|halaman|dengan|untuk|"
+    r"yang|dan|tidak|bisa|silakan|tersimpan|otomatis|rumus|warna|kolom|baris|tab)\b",
+    re.I,
+)
+
+
+def _clean_text_for_speech(text: str) -> str:
+    """Strip file paths, URLs, and markdown punctuation so spoken replies sound natural."""
+    lines = []
+    for raw_line in (text or "").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.lower().startswith(("saved:", "file:", "path:")):
+            continue
+        line = re.sub(r"https?://\S+", "", line)
+        line = re.sub(r"[A-Za-z]:\\[^\s]+", "", line)
+        line = re.sub(r"[`*_#>~]+", " ", line)
+        line = re.sub(r"\s+", " ", line).strip()
+        if line:
+            lines.append(line)
+    out = ". ".join(lines).strip()
+    out = re.sub(r"\.\s*\.", ".", out)
+    if len(out) > 420:
+        cut = out[:420].rsplit(".", 1)[0].strip()
+        out = (cut + ".") if len(cut) > 80 else (out[:420].rsplit(" ", 1)[0].strip() + ".")
+    return out
+
+
+def _pick_tts_voice(text: str, configured: str = "auto-female", lang_hint: str = "") -> str:
+    """Pick a natural Edge Neural female voice matching the reply language (0 API key)."""
+    cfg_v = (configured or "").strip()
+    if cfg_v and cfg_v != "auto-female":
+        return cfg_v
+    if re.search(r"[\u0600-\u06FF]", text) or lang_hint == "ar":
+        return "ar-SA-ZariyahNeural"
+    if re.search(r"[\u3040-\u30FF]", text) or lang_hint == "ja":
+        return "ja-JP-NanamiNeural"
+    if re.search(r"[\u4E00-\u9FFF]", text) or lang_hint == "zh":
+        return "zh-CN-XiaoxiaoNeural"
+    if lang_hint == "id" or _ID_HINT_WORDS.search(text):
+        return "id-ID-GadisNeural"
+    if lang_hint == "es":
+        return "es-ES-ElviraNeural"
+    return "en-US-AriaNeural"
 
 
 def load_ui_settings() -> dict[str, Any]:
@@ -542,6 +593,7 @@ class NimbusBridge:
         self._voices_cache: dict[str, Any] | None = None
         self._voices_lock = asyncio.Lock()
         self._warm_task: asyncio.Task | None = None
+        self._tts_task: asyncio.Task | None = None
 
     async def send(self, event_type: str, **data: Any) -> None:
         payload = json.dumps({"type": event_type, "ts": time.time(), "data": data}, separators=(",", ":"))
@@ -639,7 +691,55 @@ class NimbusBridge:
         elif self._current_task_text and (self._task is None or self._task.done()):
             await self.start_task(f"Continue previous task: {self._current_task_text}")
 
+    async def _stop_tts(self) -> None:
+        if self._tts_task is not None and not self._tts_task.done():
+            self._tts_task.cancel()
+        self._tts_task = None
+        await self.send("tts.stop")
+
+    def _schedule_speak_reply(self, text: str) -> None:
+        """Speak the finished text reply aloud using a natural female neural voice if enabled."""
+        if not bool(self.settings.get("speak_replies", True)):
+            return
+        if self._live_backend is not None:
+            return  # Live Voice (Orb) already speaks replies via WebRTC
+        clean = _clean_text_for_speech(text)
+        if not clean:
+            return
+        if self._tts_task is not None and not self._tts_task.done():
+            self._tts_task.cancel()
+        self._tts_task = asyncio.create_task(self._synthesize_and_send_tts(clean))
+
+    async def _synthesize_and_send_tts(self, text: str) -> None:
+        try:
+            import edge_tts
+
+            voice = _pick_tts_voice(
+                text,
+                configured=str(self.settings.get("tts_voice") or "auto-female"),
+                lang_hint=str(self.settings.get("language") or ""),
+            )
+            comm = edge_tts.Communicate(text, voice)
+            buf = bytearray()
+            async for chunk in comm.stream():
+                if chunk.get("type") == "audio":
+                    buf.extend(chunk["data"])
+            if buf and bool(self.settings.get("speak_replies", True)):
+                await self.send(
+                    "tts.audio",
+                    audio_b64=base64.b64encode(bytes(buf)).decode("ascii"),
+                    mime="audio/mpeg",
+                    voice=voice,
+                )
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            pass
+
     async def stop_task(self, *, silent: bool = False) -> None:
+        if self._tts_task is not None and not self._tts_task.done():
+            self._tts_task.cancel()
+            self._tts_task = None
         if self._killswitch is not None:
             self._killswitch.trigger("user stopped")
         if self._paused_resume is not None:
@@ -711,6 +811,8 @@ class NimbusBridge:
                     self._history = self._history[-MAX_HISTORY:]
                 await self.send("task.done", status=outcome, summary=summary, mode=mode)
                 await self.send("state", state="idle", message=summary, error=False)
+                if outcome == "done":
+                    self._schedule_speak_reply(summary)
                 return
 
             displays = list_displays()
@@ -866,6 +968,8 @@ class NimbusBridge:
                 self._history = self._history[-MAX_HISTORY:]
             await self.send("task.done", status=outcome, summary=summary, mode=mode)
             await self.send("state", state="idle", message=summary, error=(outcome == "error"))
+            if outcome != "cancelled":
+                self._schedule_speak_reply(summary)
         except asyncio.CancelledError:
             outcome = "cancelled"
             summary = "Stopped"
@@ -1108,6 +1212,8 @@ class NimbusBridge:
                     voice_changed = False
             self.settings = save_ui_settings(data)
             await self.send("settings.saved", settings=mask_settings(self.settings))
+            if "speak_replies" in data and not bool(self.settings.get("speak_replies", True)):
+                await self._stop_tts()
             if voice_changed:
                 if self._voices_cache is not None:
                     await self.send("voices.list", **self._voices_cache)
@@ -1142,6 +1248,9 @@ class NimbusBridge:
             await self.send("pong")
 
     async def close(self) -> None:
+        if self._tts_task is not None and not self._tts_task.done():
+            self._tts_task.cancel()
+        self._tts_task = None
         if self._warm_task is not None and not self._warm_task.done():
             self._warm_task.cancel()
             try:

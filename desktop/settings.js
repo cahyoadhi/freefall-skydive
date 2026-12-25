@@ -26,6 +26,7 @@ const els = {
   voicePreviewLabel: document.getElementById('voice-preview-label'),
   voicePreviewAudio: document.getElementById('voice-preview-audio'),
   chkYolo: document.getElementById('chk-yolo'),
+  chkSpeakReplies: document.getElementById('chk-speak-replies'),
   keyOpenai: document.getElementById('key-openai'),
   keyGemini: document.getElementById('key-gemini'),
   keyAnthropic: document.getElementById('key-anthropic'),
@@ -179,6 +180,7 @@ function applySync({ env, settings, voices }) {
     els.selProvider.value = settings.provider || 'chatgpt:default';
     els.selLanguage.value = settings.language || '';
     els.chkYolo.checked = settings.yolo_mode !== false;
+    els.chkSpeakReplies.checked = settings.speak_replies !== false;
     currentSpeed = settings.speed || 'fast';
     document.querySelectorAll('.seg-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.speed === currentSpeed);
@@ -247,6 +249,7 @@ els.btnSave.addEventListener('click', () => {
     language: els.selLanguage.value,
     speed: currentSpeed,
     yolo_mode: els.chkYolo.checked,
+    speak_replies: els.chkSpeakReplies.checked,
     confirm_risky: !els.chkYolo.checked,
   };
   if (!els.selVoice.disabled && els.selVoice.value && voicesById.has(els.selVoice.value)) {

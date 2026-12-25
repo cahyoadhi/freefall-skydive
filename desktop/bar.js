@@ -17,11 +17,13 @@ const state = {
     speed: 'fast',
     language: '',
     voice: '',
+    speak_replies: true,
     yolo_mode: true,
     confirm_risky: false,
   },
   env: null,
   voices: { loading: true, available: false, selected: '', voices: [] },
+  ttsBlobUrl: null,
   taskStartedAt: 0,
   lastEscAt: 0,
   pc: null,
@@ -45,7 +47,36 @@ const els = {
   btnCard: document.getElementById('btn-card'),
   btnSettings: document.getElementById('btn-settings'),
   remoteAudio: document.getElementById('remote-audio'),
+  ttsAudio: document.getElementById('tts-audio'),
 };
+
+function stopTtsAudio() {
+  if (els.ttsAudio) {
+    try {
+      els.ttsAudio.pause();
+      els.ttsAudio.currentTime = 0;
+      els.ttsAudio.removeAttribute('src');
+    } catch {}
+  }
+  if (state.ttsBlobUrl) {
+    try { URL.revokeObjectURL(state.ttsBlobUrl); } catch {}
+    state.ttsBlobUrl = null;
+  }
+}
+
+function playTtsBase64(b64, mime = 'audio/mpeg') {
+  stopTtsAudio();
+  if (!b64 || !els.ttsAudio) return;
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const blob = new Blob([bytes], { type: mime });
+    state.ttsBlobUrl = URL.createObjectURL(blob);
+    els.ttsAudio.src = state.ttsBlobUrl;
+    els.ttsAudio.play().catch(() => {});
+  } catch {}
+}
 
 function sendBridge(type, data = {}) {
   if (state.ws && state.ws.readyState === WebSocket.OPEN) {
@@ -263,7 +294,7 @@ async function connectBridge() {
         renderMode();
         renderRunState();
         window.nimbus.syncSettings({ env: state.env, settings: state.settings, voices: state.voices });
-        window.nimbus.sendCard({ type: 'meta', provider: state.settings.provider });
+        window.nimbus.sendCard({ type: 'meta', provider: state.settings.provider, speak_replies: state.settings.speak_replies !== false });
         break;
       case 'voices.list':
         state.voices = {
@@ -279,8 +310,17 @@ async function connectBridge() {
       case 'settings.saved':
         state.settings = { ...state.settings, ...(d.settings || {}) };
         renderMode();
+        if (state.settings.speak_replies === false) stopTtsAudio();
         window.nimbus.syncSettings({ env: state.env, settings: state.settings, voices: state.voices });
-        window.nimbus.sendCard({ type: 'meta', provider: state.settings.provider });
+        window.nimbus.sendCard({ type: 'meta', provider: state.settings.provider, speak_replies: state.settings.speak_replies !== false });
+        break;
+      case 'tts.audio':
+        if (state.settings.speak_replies !== false && state.liveState !== 'connected') {
+          playTtsBase64(d.audio_b64, d.mime || 'audio/mpeg');
+        }
+        break;
+      case 'tts.stop':
+        stopTtsAudio();
         break;
       case 'state':
         state.runState = d.state || 'idle';
@@ -389,11 +429,13 @@ function submitPrompt(overrideText) {
   const text = (typeof overrideText === 'string' ? overrideText : els.promptInput.value).trim();
   if (!text) return;
   if (typeof overrideText !== 'string') els.promptInput.value = '';
+  stopTtsAudio();
   window.nimbus.setTaskRunning(true);
   sendBridge('task.start', { text, mode: state.settings.mode });
 }
 
 function stopEverything() {
+  stopTtsAudio();
   sendBridge('task.stop');
   if (state.liveState !== 'disconnected') sendBridge('live.stop');
   window.nimbus.setTaskRunning(false);

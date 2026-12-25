@@ -8,6 +8,9 @@ const els = {
   badge: document.getElementById('status-badge'),
   feed: document.getElementById('feed'),
   empty: document.getElementById('empty-state'),
+  btnSpeak: document.getElementById('btn-speak'),
+  icoSpeakOn: document.getElementById('ico-speak-on'),
+  icoSpeakOff: document.getElementById('ico-speak-off'),
   btnClear: document.getElementById('btn-clear'),
   btnClose: document.getElementById('btn-close'),
   handover: document.getElementById('handover-bar'),
@@ -26,6 +29,15 @@ const els = {
 
 let confirmId = null;
 let confirmInterval = null;
+let speakEnabled = true;
+
+function renderSpeakToggle() {
+  if (!els.btnSpeak) return;
+  els.btnSpeak.classList.toggle('speak-on', speakEnabled);
+  els.icoSpeakOn.classList.toggle('hidden', !speakEnabled);
+  els.icoSpeakOff.classList.toggle('hidden', speakEnabled);
+  els.btnSpeak.title = speakEnabled ? 'Voice replies ON (click to mute)' : 'Voice replies OFF (click to enable)';
+}
 
 function setStatus(label, kind = 'ok') {
   els.badge.textContent = label;
@@ -118,6 +130,10 @@ window.nimbus.onCardEvent((msg) => {
   switch (msg.type) {
     case 'meta':
       els.modelTag.textContent = formatProviderName(msg.provider);
+      if (typeof msg.speak_replies === 'boolean') {
+        speakEnabled = msg.speak_replies;
+        renderSpeakToggle();
+      }
       break;
     case 'task.start':
       if (msg.task) appendUser(msg.task);
@@ -177,6 +193,13 @@ window.nimbus.onTriggerUpdate(async () => {
 });
 
 els.btnClose.addEventListener('click', () => window.nimbus.hideCard());
+if (els.btnSpeak) {
+  els.btnSpeak.addEventListener('click', () => {
+    speakEnabled = !speakEnabled;
+    renderSpeakToggle();
+    window.nimbus.sendBarAction({ type: 'settings.update', data: { speak_replies: speakEnabled } });
+  });
+}
 els.btnClear.addEventListener('click', () => {
   els.feed.querySelectorAll('.msg-user, .msg-assistant').forEach((n) => n.remove());
   els.empty.classList.remove('hidden');
