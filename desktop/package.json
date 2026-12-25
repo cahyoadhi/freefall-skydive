@@ -1,0 +1,33 @@
+{
+  "name": "freefall-skydive-desktop",
+  "version": "0.3.1",
+  "description": "Cross-platform Skydive-style desktop UI & WebRTC client for Freefall (Windows & macOS)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:dev": "electron . --dev",
+    "package:win": "electron-builder --win",
+    "package:mac": "electron-builder --mac"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5"
+  },
+  "build": {
+    "appId": "sh.freefall.skydive",
+    "productName": "Freefall Skydive",
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": ["dmg"],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Freefall Skydive uses your microphone for live voice control.",
+        "NSScreenCaptureUsageDescription": "Freefall Skydive reads your screen to guide or execute desktop actions."
+      }
+    },
+    "win": {
+      "target": ["nsis"]
+    }
+  }
+}

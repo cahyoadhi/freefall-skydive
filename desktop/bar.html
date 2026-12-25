@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src ws://127.0.0.1:*; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src 'self' blob:;" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title></title>
+  <link rel="stylesheet" href="bar.css" />
+</head>
+<body>
+  <div id="shell" class="shell">
+    <!-- Expandable Timed Confirmation Card (anchors above the pill) -->
+    <section id="confirm-card" class="panel confirm-card hidden" role="alertdialog" aria-label="Confirm sensitive action">
+      <div class="confirm-header">
+        <div class="confirm-title-row">
+          <svg class="ico warn" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 3.2L17.4 16.2H2.6L10 3.2Z"/>
+            <path d="M10 8V11.5"/>
+            <circle cx="10" cy="14" r="0.6" fill="currentColor"/>
+          </svg>
+          <span class="confirm-title">Review before acting</span>
+          <span id="confirm-timer" class="confirm-timer">15s</span>
+        </div>
+        <div class="confirm-progress-track">
+          <div id="confirm-progress" class="confirm-progress-fill"></div>
+        </div>
+      </div>
+      <div class="confirm-body">
+        <code id="confirm-cmd" class="confirm-cmd">click 640 420</code>
+        <p id="confirm-reason" class="confirm-reason">This action may send data or change state.</p>
+      </div>
+      <div class="confirm-actions">
+        <button id="btn-confirm-deny" class="btn-ghost" type="button">Deny (Esc)</button>
+        <button id="btn-confirm-allow" class="btn-allow" type="button">Allow once</button>
+      </div>
+    </section>
+
+    <!-- Expandable Settings Popover (anchors above the pill) -->
+    <section id="settings-panel" class="panel settings-panel hidden" aria-label="Skydive Settings">
+      <div class="panel-header">
+        <div class="panel-title-group">
+          <span class="panel-title">Skydive Settings</span>
+          <span id="codex-badge" class="auth-pill checking">Checking Codex…</span>
+        </div>
+        <button id="btn-close-settings" class="ico-btn subtle" type="button" title="Close settings">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <path d="M5.5 5.5L14.5 14.5M14.5 5.5L5.5 14.5"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="settings-grid">
+        <label class="field">
+          <span class="field-label">Planner model</span>
+          <select id="sel-provider" class="select-input">
+            <option value="chatgpt:gpt-6.1-terra">ChatGPT · GPT-6.1 Terra (Computer Use — Fast)</option>
+            <option value="chatgpt:gpt-6-luna">ChatGPT · GPT-6 Luna (Ultra-Fast)</option>
+            <option value="chatgpt:default">ChatGPT · GPT-6.3 Astra (Most Capable)</option>
+            <option value="openai:gpt-5">OpenAI API (gpt-5)</option>
+            <option value="anthropic:claude-sonnet-4-5">Anthropic API (Claude Sonnet)</option>
+            <option value="gemini:gemini-2.5-flash">Google Gemini (2.5 Flash)</option>
+            <option value="ollama:qwen2.5vl">Local Ollama (qwen2.5vl)</option>
+            <option value="fake:demo">Offline Demo (No network)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span class="field-label">Voice &amp; prompt language</span>
+          <select id="sel-language" class="select-input">
+            <option value="">Auto-detect</option>
+            <option value="id">Bahasa Indonesia</option>
+            <option value="ar">العربية (Arabic)</option>
+            <option value="en">English</option>
+            <option value="ja">日本語 (Japanese)</option>
+            <option value="zh">中文 (Chinese)</option>
+            <option value="es">Español (Spanish)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <div class="setting-copy">
+          <span class="setting-name">Action speed</span>
+          <span class="setting-hint">Fast increases frame polling and shortens settle waits</span>
+        </div>
+        <div class="segmented" role="radiogroup" aria-label="Action speed">
+          <button type="button" class="seg-btn" data-speed="default">Default</button>
+          <button type="button" class="seg-btn active" data-speed="fast">Fast</button>
+        </div>
+      </div>
+
+      <div class="settings-row">
+        <div class="setting-copy">
+          <span class="setting-name">YOLO mode (auto-approve)</span>
+          <span class="setting-hint">Run without approval prompts · Esc ×2 &amp; mouse move still stop immediately</span>
+        </div>
+        <label class="switch">
+          <input id="chk-yolo" type="checkbox" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <details class="keys-disclosure">
+        <summary>Optional API keys (only if not using ChatGPT login)</summary>
+        <div class="keys-grid">
+          <input id="key-openai" type="password" class="text-input" placeholder="OPENAI_API_KEY (optional)" autocomplete="off" />
+          <input id="key-gemini" type="password" class="text-input" placeholder="GEMINI_API_KEY (optional)" autocomplete="off" />
+          <input id="key-anthropic" type="password" class="text-input" placeholder="ANTHROPIC_API_KEY (optional)" autocomplete="off" />
+          <input id="key-openrouter" type="password" class="text-input" placeholder="OPENROUTER_API_KEY (optional)" autocomplete="off" />
+        </div>
+      </details>
+
+      <div class="settings-footer">
+        <span id="env-footnote" class="footnote">Alt+Space to summon · Esc ×2 emergency stop</span>
+        <div class="footer-actions">
+          <button id="btn-quit" class="btn-ghost danger" type="button">Quit</button>
+          <button id="btn-save-settings" class="btn-primary" type="button">Save</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Status / Transcript Strip (anchors directly above the pill when active) -->
+    <div id="activity-strip" class="activity-strip hidden" aria-live="polite">
+      <span id="activity-dot" class="status-dot"></span>
+      <span id="activity-text" class="activity-text" dir="auto">Ready</span>
+      <span id="activity-meta" class="activity-meta"></span>
+    </div>
+
+    <!-- Main Skydive Floating Pill Bar -->
+    <div id="pill" class="pill" data-state="idle">
+      <!-- Drag grip -->
+      <div class="drag-grip" title="Drag to move Skydive bar" aria-hidden="true">
+        <svg viewBox="0 0 10 18" fill="currentColor">
+          <circle cx="3" cy="4" r="1.15"/><circle cx="7" cy="4" r="1.15"/>
+          <circle cx="3" cy="9" r="1.15"/><circle cx="7" cy="9" r="1.15"/>
+          <circle cx="3" cy="14" r="1.15"/><circle cx="7" cy="14" r="1.15"/>
+        </svg>
+      </div>
+
+      <!-- Live Voice Toggle + Reactive Waveform -->
+      <button id="btn-voice" class="voice-btn" type="button" title="Toggle Live Voice (ChatGPT Codex WebRTC)">
+        <canvas id="wave-canvas" width="32" height="24"></canvas>
+      </button>
+
+      <!-- Prompt Input -->
+      <input
+        id="prompt-input"
+        class="prompt-input"
+        type="text"
+        dir="auto"
+        placeholder="Ask Skydive to do anything on screen…"
+        autocomplete="off"
+        spellcheck="false"
+      />
+
+      <!-- Compact Mode Pill -->
+      <button id="btn-mode" class="mode-pill dry-run" type="button" title="Click to cycle mode: Dry-run / Drive / Guide">
+        <span class="mode-dot"></span>
+        <span id="mode-label">Dry-run</span>
+      </button>
+
+      <!-- Submit / Emergency Stop -->
+      <button id="btn-action" class="action-btn" type="button" title="Run (Enter)">
+        <svg id="ico-send" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 15.5V4.5"/>
+          <path d="M5.5 9L10 4.5L14.5 9"/>
+        </svg>
+        <svg id="ico-stop" class="hidden" viewBox="0 0 20 20" fill="currentColor">
+          <rect x="5.5" y="5.5" width="9" height="9" rx="2"/>
+        </svg>
+      </button>
+
+      <!-- Settings Sliders -->
+      <button id="btn-settings" class="ico-btn" type="button" title="Settings & Model">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3.5 6H9.5M13.5 6H16.5"/>
+          <circle cx="11.5" cy="6" r="2"/>
+          <path d="M3.5 14H6.5M10.5 14H16.5"/>
+          <circle cx="8.5" cy="14" r="2"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Hidden remote audio player for WebRTC voice output -->
+  <audio id="remote-audio" autoplay playsinline></audio>
+
+  <script src="bar.js"></script>
+</body>
+</html>

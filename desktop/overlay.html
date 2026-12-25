@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <title></title>
+  <link rel="stylesheet" href="overlay.css" />
+</head>
+<body>
+  <!-- Subtle screen-edge active frame glow (like Skydive live screen share) -->
+  <div id="edge-glow" class="edge-glow"></div>
+
+  <!-- On-screen drawings & annotations SVG layer -->
+  <svg id="draw-layer" class="draw-layer" xmlns="http://www.w3.org/2000/svg"></svg>
+
+  <!-- Floating answer / action badges -->
+  <div id="badge-layer" class="badge-layer"></div>
+
+  <!-- Animated AI Virtual Cursor -->
+  <div id="ai-cursor" class="ai-cursor hidden">
+    <svg class="cursor-svg" viewBox="0 0 28 28" fill="none">
+      <path d="M5.5 3.5L22.5 12.6L14.3 15.1L11.2 23.2L5.5 3.5Z" fill="#10A37F" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round"/>
+    </svg>
+    <div id="cursor-tag" class="cursor-tag">Skydive</div>
+  </div>
+
+  <!-- Click Ripple Pool -->
+  <div id="ripple-layer" class="ripple-layer"></div>
+
+  <script src="overlay.js"></script>
+</body>
+</html>
