@@ -58,6 +58,14 @@ git clone https://github.com/cahyoadhi/nimbus.git ~/nimbus && cd ~/nimbus && chm
 This installs the Python `.venv`, sets up Electron, and creates **`~/Applications/Nimbus.app`** so you can launch **Nimbus** directly from Spotlight (`Cmd+Space` → `Nimbus`).
 > On first launch on macOS, grant **Screen Recording**, **Accessibility**, and **Microphone** permissions when prompted.
 
+### Semantic desktop controls
+Nimbus can use the optional `agent-desktop` accessibility runtime for stable
+button, field, menu, and tab actions. Install it once on either Windows or
+macOS with `npm install -g agent-desktop`. On macOS, also allow the terminal or
+Nimbus in **System Settings → Privacy & Security → Accessibility**. If the
+helper is unavailable, Nimbus automatically falls back to screenshot-based
+mouse and keyboard input.
+
 ### Windows (1 Command in PowerShell)
 ```powershell
 git clone https://github.com/cahyoadhi/nimbus.git "$env:USERPROFILE\nimbus"; cd "$env:USERPROFILE\nimbus"; .\install-win.ps1
