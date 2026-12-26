@@ -1132,6 +1132,11 @@ class NimbusBridge:
                     # fast local decider is selected. A task is only reported done
                     # after the settled screenshot passes step_done verification.
                     verify_done=True,
+                    # Do not cancel the planner turn merely because the
+                    # verifier already likes the screenshot. Let the planner
+                    # emit its concrete `done "..."` answer first. Otherwise
+                    # the UI falls back to an internal verification sentence.
+                    early_done_threshold=None,
                     show_events=True,
                 ),
             )
