@@ -91,14 +91,14 @@ function renderMode() {
 }
 
 function renderRunState() {
-  const busy = state.runState === 'thinking' || state.runState === 'acting';
+  const busy = state.runState === 'thinking' || state.runState === 'acting' || state.runState === 'verifying';
   els.pill.dataset.state = state.runState;
   els.pill.dataset.live = state.liveState;
   els.btnAction.classList.toggle('stop', busy);
   els.icoSend.classList.toggle('hidden', busy);
   els.icoStop.classList.toggle('hidden', !busy);
   els.btnAction.title = busy ? 'Stop (Esc ×2)' : 'Run (Enter)';
-  els.promptInput.placeholder = busy ? 'Steer Nimbus mid-task…' : 'Ask Nimbus anything…';
+  els.promptInput.placeholder = state.runState === 'verifying' ? 'Checking the result…' : busy ? 'Steer Nimbus mid-task…' : 'Ask Nimbus anything…';
 
   window.nimbus.sendOverlay({
     type: 'peek',
@@ -200,7 +200,7 @@ function startOrbLoop() {
       amp = Math.min(1, sum / (9 * 175));
     }
 
-    const busy = state.runState === 'thinking' || state.runState === 'acting';
+    const busy = state.runState === 'thinking' || state.runState === 'acting' || state.runState === 'verifying';
     const live = state.liveState === 'connected';
     const connecting = state.liveState === 'connecting';
     const paused = state.runState === 'paused';
@@ -352,6 +352,12 @@ async function connectBridge() {
           window.nimbus.sendCard({ type: 'handover', active: false, state: 'idle' });
         }
         break;
+      case 'step':
+        if (d.phase === 'verifying') {
+          state.runState = 'verifying';
+          renderRunState();
+        }
+        break;
       case 'ui.hide':
         els.promptInput.blur();
         window.nimbus.setTaskRunning(true);
@@ -456,7 +462,7 @@ function stopEverything() {
 }
 
 els.btnAction.addEventListener('click', () => {
-  const busy = state.runState === 'thinking' || state.runState === 'acting';
+  const busy = state.runState === 'thinking' || state.runState === 'acting' || state.runState === 'verifying';
   if (busy) stopEverything();
   else submitPrompt();
 });

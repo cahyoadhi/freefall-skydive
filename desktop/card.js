@@ -131,6 +131,28 @@ function finishTimeline(status) {
   activeTimeline = null;
 }
 
+function updateTimeline(step) {
+  if (!activeTimeline || !step) return;
+  const rows = [...activeTimeline.querySelectorAll('.task-step')];
+  if (!rows.length) return;
+  const phase = step.phase || 'working';
+  const current = rows.findIndex((row) => row.classList.contains('active'));
+  if (phase === 'verifying') {
+    rows.forEach((row) => row.classList.remove('active'));
+    rows[Math.min(Math.max(current, 0), rows.length - 1)].classList.add('active');
+  } else if (phase === 'working' || phase === 'planning') {
+    const next = Math.min(Math.max(current + (current < 0 ? 0 : 1), 0), rows.length - 1);
+    rows.forEach((row, index) => {
+      row.classList.toggle('done', index < next);
+      row.classList.toggle('active', index === next);
+    });
+    if (step.text && !/^cmd\s/i.test(step.text)) rows[next].textContent = step.text.replace(/^\s+/, '').slice(0, 100);
+  } else if (phase === 'blocked') {
+    rows.forEach((row) => row.classList.remove('active'));
+    rows[Math.min(Math.max(current, 0), rows.length - 1)].classList.add('active');
+  }
+}
+
 function clearConfirm() {
   if (confirmInterval) { clearInterval(confirmInterval); confirmInterval = null; }
   confirmId = null;
@@ -183,6 +205,11 @@ window.nimbus.onCardEvent((msg) => {
       });
       break;
     }
+    case 'step':
+      updateTimeline(msg);
+      if (msg.phase === 'verifying') setStatus('Verifyingâ€¦', 'acting');
+      else if (msg.phase === 'blocked') setStatus('Needs attention', 'paused');
+      break;
     case 'handover':
       els.handover.classList.toggle('hidden', !msg.active);
       if (msg.active) setStatus('Paused', 'paused');

@@ -880,7 +880,23 @@ class NimbusBridge:
                 clean = redact(str(line)).strip()
                 if not clean:
                     return
-                self.send_threadsafe("step", {"text": clean[:240]})
+                low = clean.lower()
+                # Surface the closed-loop phases to the desktop UI. The brain already
+                # performs a post-action step_done check, so the bridge only mirrors
+                # that authoritative phase instead of inventing progress locally.
+                if "step_done" in low or "done check" in low or "not done yet" in low:
+                    phase = "verifying"
+                elif low.startswith("cmd ") or low.startswith("target ->"):
+                    phase = "working"
+                elif "refused" in low or "skipped" in low or "rejected" in low:
+                    phase = "blocked"
+                else:
+                    phase = "planning"
+                self.send_threadsafe("step", {"text": clean[:240], "phase": phase})
+                if phase == "verifying":
+                    self.send_threadsafe("state", {"state": "verifying", "mode": mode, "task": text})
+                elif phase == "working":
+                    self.send_threadsafe("state", {"state": "acting", "mode": mode, "task": text})
 
             from .act.ax import element_chain
 
@@ -909,7 +925,10 @@ class NimbusBridge:
                     dry_run=not live_input,
                     guide=mode == "guide",
                     app_client=True,
-                    verify_done=False if cfg.decider == "local" else True,
+                    # Skydive-style behavior requires an evidence check even when the
+                    # fast local decider is selected. A task is only reported done
+                    # after the settled screenshot passes step_done verification.
+                    verify_done=True,
                     show_events=True,
                 ),
             )
