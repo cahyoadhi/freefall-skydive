@@ -175,7 +175,7 @@ function sendWebRTCEvent(ev) {
   if (state.dc && state.dc.readyState === 'open') state.dc.send(JSON.stringify(ev));
 }
 
-// ============================================== Fluid Luminous Orb Renderer
+// ============================================== Freefall-style companion drop renderer
 function startOrbLoop() {
   const ctx = els.orbCanvas.getContext('2d');
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -208,7 +208,7 @@ function startOrbLoop() {
 
     if (live || busy || connecting) {
       const halo = ctx.createRadialGradient(cx, cy, baseR * 0.6, cx, cy, baseR + 3.2);
-      halo.addColorStop(0, live ? 'rgba(16,185,129,0.4)' : connecting ? 'rgba(245,158,11,0.35)' : 'rgba(56,189,248,0.38)');
+      halo.addColorStop(0, live ? 'rgba(56,201,139,0.4)' : connecting ? 'rgba(255,187,46,0.35)' : 'rgba(255,114,70,0.38)');
       halo.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = halo;
       ctx.beginPath();
@@ -217,19 +217,26 @@ function startOrbLoop() {
     }
 
     ctx.save();
+    // The diagonal teardrop is the visual anchor of Freefall's companion.
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.18);
     ctx.beginPath();
-    ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
+    ctx.moveTo(-13, -13);
+    ctx.lineTo(4.8, -8.0);
+    ctx.arc(0, 0, 10.5, -1.12, 1.62, false);
+    ctx.closePath();
     ctx.clip();
+    ctx.translate(-cx, -cy);
 
     const g = ctx.createRadialGradient(cx - 5 + Math.cos(t * 1.3) * 2.2, cy - 5 + Math.sin(t * 1.1) * 2.2, 2, cx, cy, baseR * 1.15);
     if (live) {
-      g.addColorStop(0, '#A7F3D0'); g.addColorStop(0.42, '#10B981'); g.addColorStop(1, '#064E3B');
+      g.addColorStop(0, '#FFE1D6'); g.addColorStop(0.42, '#38C98B'); g.addColorStop(1, '#126044');
     } else if (connecting || paused) {
-      g.addColorStop(0, '#FDE68A'); g.addColorStop(0.48, '#F59E0B'); g.addColorStop(1, '#78350F');
+      g.addColorStop(0, '#FFE9A8'); g.addColorStop(0.48, '#FFBB2E'); g.addColorStop(1, '#8B4E08');
     } else if (busy) {
-      g.addColorStop(0, '#E0F2FE'); g.addColorStop(0.42, '#38BDF8'); g.addColorStop(1, '#1E3A8A');
+      g.addColorStop(0, '#FFD8CA'); g.addColorStop(0.42, '#FF7246'); g.addColorStop(1, '#A52E16');
     } else {
-      g.addColorStop(0, '#E2E8F0'); g.addColorStop(0.45, '#64748B'); g.addColorStop(1, '#1E293B');
+      g.addColorStop(0, '#FFC5B1'); g.addColorStop(0.45, '#FF7246'); g.addColorStop(1, '#9E321B');
     }
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, size, size);
@@ -243,25 +250,30 @@ function startOrbLoop() {
     ctx.fillStyle = lobe;
     ctx.fillRect(0, 0, size, size);
 
-    if (live || !busy) {
-      const bars = 3, bw = 2.2, gap = 2.6, tw = bars * bw + (bars - 1) * gap, sx = cx - tw / 2;
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      for (let i = 0; i < bars; i++) {
-        const mid = i === 1 ? 1.0 : 0.62;
-        const lv = live ? Math.max(0.28, Math.min(1, mid * (0.45 + amp * 1.15) + 0.14 * Math.sin(t * 7 + i * 1.6))) : mid * 0.55;
-        const bh = Math.max(4, lv * 15);
-        ctx.beginPath();
-        ctx.roundRect(sx + i * (bw + gap), cy - bh / 2, bw, bh, 1.2);
-        ctx.fill();
-      }
+    if (paused || state.runState === 'error') {
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.fillRect(cx - 4.5, cy - 5, 2.4, 10);
+      ctx.fillRect(cx + 2.1, cy - 5, 2.4, 10);
+    } else if (state.runState === 'done') {
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(cx - 5, cy); ctx.lineTo(cx - 1, cy + 4); ctx.lineTo(cx + 6, cy - 5); ctx.stroke();
     }
     ctx.restore();
 
-    ctx.strokeStyle = 'rgba(255,255,255,0.24)';
-    ctx.lineWidth = 1;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.18);
+    ctx.translate(-cx, -cy);
+    ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+    ctx.lineWidth = 1.15;
     ctx.beginPath();
-    ctx.arc(cx, cy, baseR - 0.5, 0, Math.PI * 2);
+    ctx.moveTo(cx - 13, cy - 13);
+    ctx.lineTo(cx + 4.8, cy - 8);
+    ctx.arc(cx, cy, 10.5, -1.12, 1.62, false);
+    ctx.closePath();
     ctx.stroke();
+    ctx.restore();
     requestAnimationFrame(render);
   };
   requestAnimationFrame(render);

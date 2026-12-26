@@ -30,6 +30,7 @@ const els = {
 let confirmId = null;
 let confirmInterval = null;
 let speakEnabled = true;
+let activeTimeline = null;
 
 function renderSpeakToggle() {
   if (!els.btnSpeak) return;
@@ -101,6 +102,35 @@ function appendAssistant({ title = 'Done', text = '', elapsed = '', status = 'ok
   els.feed.scrollTop = els.feed.scrollHeight;
 }
 
+function startTimeline(task) {
+  els.empty.classList.add('hidden');
+  if (activeTimeline) activeTimeline.remove();
+  const wrap = document.createElement('section');
+  wrap.className = 'task-timeline';
+  const title = document.createElement('h3');
+  title.textContent = task || 'Working on your request';
+  wrap.appendChild(title);
+  ['Understand the request', 'Find the right screen', 'Complete the action'].forEach((label, index) => {
+    const row = document.createElement('div');
+    row.className = 'task-step' + (index === 0 ? ' active' : '');
+    row.textContent = label;
+    wrap.appendChild(row);
+  });
+  els.feed.appendChild(wrap);
+  els.feed.scrollTop = els.feed.scrollHeight;
+  activeTimeline = wrap;
+}
+
+function finishTimeline(status) {
+  if (!activeTimeline) return;
+  const steps = [...activeTimeline.querySelectorAll('.task-step')];
+  steps.forEach((step, i) => {
+    step.classList.remove('active');
+    if (status === 'ok' || i < 2) step.classList.add('done');
+  });
+  activeTimeline = null;
+}
+
 function clearConfirm() {
   if (confirmInterval) { clearInterval(confirmInterval); confirmInterval = null; }
   confirmId = null;
@@ -136,13 +166,14 @@ window.nimbus.onCardEvent((msg) => {
       }
       break;
     case 'task.start':
-      if (msg.task) appendUser(msg.task);
+      startTimeline(msg.task);
       setStatus('Working…', 'acting');
       els.handover.classList.add('hidden');
       break;
     case 'task.done': {
       const isErr = msg.status === 'error' || msg.status === 'stuck';
       const isPartial = msg.status === 'max_turns' || msg.status === 'asked';
+      finishTimeline(isErr ? 'error' : isPartial ? 'paused' : 'ok');
       setStatus(isErr ? 'Error' : isPartial ? 'Needs follow-up' : 'Done', isErr ? 'error' : isPartial ? 'paused' : 'ok');
       appendAssistant({
         title: isErr ? 'Stopped' : isPartial ? 'Paused' : 'Summary',
