@@ -26,6 +26,7 @@ import secrets
 import signal
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -45,7 +46,7 @@ from .capture.displays import cursor_position, list_displays
 from .capture.gate import ChangeGate
 from .capture.ring import FrameRing
 from .clock import SessionClock
-from .commands import GUIDE_VERBS, Command
+from .commands import GUIDE_VERBS, MUTATING, Command
 from .config import Config, load_config
 from .decide import get_decider
 from .live.bridge import BridgeCallTransport
@@ -376,6 +377,54 @@ def _focus_top_desktop_window() -> str | None:
     return None
 
 
+@dataclass
+class TargetLock:
+    """Keeps a run attached to one desktop application.
+
+    Window titles change during normal work, so the executable identity is the
+    stable part of the lock. A changed foreground executable causes the next
+    mutating command to be rejected and the planner gets a fresh screenshot.
+    """
+
+    hwnd: int = 0
+    title: str = ""
+    exe: str = ""
+    blocked_reason: str = ""
+
+    @classmethod
+    def capture(cls) -> "TargetLock":
+        wins = _list_open_windows_win32()
+        if not wins:
+            return cls()
+        hwnd, title, exe = wins[0]
+        return cls(hwnd=hwnd, title=title, exe=(exe or "").lower())
+
+    def check(self) -> tuple[bool, str]:
+        if not self.exe or sys.platform != "win32":
+            return True, ""
+        wins = _list_open_windows_win32()
+        if not wins:
+            return False, "The target application is no longer visible."
+        _hwnd, title, exe = wins[0]
+        current = (exe or "").lower()
+        if current != self.exe:
+            reason = f"Target changed from {self.exe} to {current or title}."
+            self.blocked_reason = reason
+            return False, reason
+        return True, ""
+
+    def adopt(self, app: str | None) -> None:
+        if not app:
+            return
+        wins = _list_open_windows_win32()
+        needle = str(app).lower()
+        for hwnd, title, exe in wins:
+            if needle in title.lower() or needle in (exe or "").lower():
+                self.hwnd, self.title, self.exe = hwnd, title, (exe or "").lower()
+                self.blocked_reason = ""
+                return
+
+
 def _display_point(cmd: Command, mapping: Mapping | None) -> tuple[float, float] | None:
     if mapping is None:
         return None
@@ -401,15 +450,27 @@ def _display_point2(cmd: Command, mapping: Mapping | None) -> tuple[float, float
 class ObservableExecutor(Executor):
     """Wraps Freefall's Executor to mirror smooth cursor motion and annotations to Nimbus's overlay."""
 
-    def __init__(self, *args, on_visual=None, on_say=None, mode: str = "drive", speed: str = "fast", **kwargs):
+    def __init__(self, *args, on_visual=None, on_say=None, on_phase=None, target_lock: TargetLock | None = None, mode: str = "drive", speed: str = "fast", **kwargs):
         super().__init__(*args, **kwargs)
         self._on_visual = on_visual
         self._on_say = on_say
+        self._on_phase = on_phase
+        self._target_lock = target_lock
         self._mode = mode
         self._speed = speed
         self._ribbon_keytip_until: float = 0.0
 
     async def execute(self, cmd: Command, frame=None) -> ExecResult:
+        if self._target_lock is not None and cmd.verb in MUTATING and cmd.verb != "open":
+            allowed, reason = self._target_lock.check()
+            if not allowed:
+                if self._on_phase:
+                    self._on_phase("blocked", reason)
+                res = ExecResult(cmd)
+                res.error = f"target lock: {reason} Re-read the screenshot and re-focus the requested app before acting."
+                return res
+        if self._on_phase and cmd.verb in MUTATING:
+            self._on_phase("working", cmd.raw)
         mapping = Mapping.for_frame(frame) if frame is not None else None
         args = getattr(cmd, "args", None) or {}
         if cmd.verb == "say" and self._on_say:
@@ -524,6 +585,8 @@ class ObservableExecutor(Executor):
                     res.opened_app = target
                 res.injected = True
                 res.posted_t = self.clock.now()
+                if self._target_lock is not None:
+                    self._target_lock.adopt(res.opened_app or target)
             except Exception as exc:
                 res.error = f"could not open {target!r}: {exc}"
             return res
@@ -848,6 +911,13 @@ class NimbusBridge:
             provider = get_provider(cfg.provider, cfg)
             decider = get_decider(cfg.decider, cfg)
             exec_backend = make_input_backend(live_input)
+            target_lock = TargetLock.capture()
+
+            def on_executor_phase(phase: str, detail: str) -> None:
+                self.send_threadsafe("step", {"text": detail[:240], "phase": phase})
+                if phase == "blocked":
+                    self.send_threadsafe("state", {"state": "blocked", "mode": mode, "task": text, "message": detail})
+
             executor = ObservableExecutor(
                 exec_backend,
                 clock,
@@ -857,6 +927,8 @@ class NimbusBridge:
                 speed=speed,
                 on_visual=lambda kind, payload: self.send_threadsafe(kind, payload),
                 on_say=lambda msg: spoken_notes.append(msg),
+                on_phase=on_executor_phase,
+                target_lock=target_lock,
             )
 
             gate = SafetyGate(
@@ -955,6 +1027,7 @@ class NimbusBridge:
             )
 
             started_at = time.monotonic()
+            initial_frame_changes = ring.changes
 
             def on_human_takeover(reason: str) -> None:
                 if live_input and (time.monotonic() - started_at) > 0.45:
@@ -973,10 +1046,24 @@ class NimbusBridge:
                 await asyncio.sleep(0.06)
                 focused_app = _focus_mentioned_app_win32(text) or _focus_top_desktop_window()
                 if focused_app:
+                    target_lock.adopt(focused_app)
+                    await self.send("target.lock", app=focused_app)
                     await asyncio.sleep(0.18)  # let Capturer grab the newly focused app before Turn 1
             await self.send("state", state="acting", mode=mode, task=text, provider=provider.name)
             result = await brain.run(text)
             outcome = str(getattr(result, "status", "done") or "done")
+            verified_probability = getattr(result, "verified_p", None)
+            changed_frames = max(0, ring.changes - initial_frame_changes)
+            evidence_verified = outcome == "done" and (
+                verified_probability is None or float(verified_probability) >= 0.5
+            )
+            await self.send(
+                "task.evidence",
+                verified=evidence_verified,
+                probability=verified_probability,
+                changed_frames=changed_frames,
+                target=target_lock.exe or target_lock.title,
+            )
             raw_summary = redact(
                 str(
                     getattr(result, "summary", "")

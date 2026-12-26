@@ -210,6 +210,10 @@ window.nimbus.onCardEvent((msg) => {
       if (msg.phase === 'verifying') setStatus('Verifyingâ€¦', 'acting');
       else if (msg.phase === 'blocked') setStatus('Needs attention', 'paused');
       break;
+    case 'task.evidence':
+      if (msg.verified) setStatus('Verified', 'ok');
+      else setStatus('Unverified', 'paused');
+      break;
     case 'handover':
       els.handover.classList.toggle('hidden', !msg.active);
       if (msg.active) setStatus('Paused', 'paused');

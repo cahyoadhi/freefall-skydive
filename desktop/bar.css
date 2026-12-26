@@ -75,9 +75,20 @@ body {
 }
 
 .pill[data-state="acting"],
-.pill[data-state="thinking"] {
+.pill[data-state="thinking"],
+.pill[data-state="verifying"] {
   border-color: rgba(56, 189, 248, 0.56);
   box-shadow: 0 10px 20px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(56, 189, 248, 0.25);
+}
+
+.pill[data-state="verifying"] {
+  border-color: rgba(255, 187, 46, 0.62);
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 187, 46, 0.28);
+}
+
+.pill[data-state="blocked"] {
+  border-color: rgba(255, 85, 119, 0.65);
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 85, 119, 0.28);
 }
 
 .pill[data-state="paused"] {
