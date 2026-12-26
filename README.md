@@ -25,7 +25,7 @@
 ## Features
 
 - **Minimal Floating Orb Bar (macOS & Windows):** Frameless, always-on-top translucent dark pill bar with a dynamic luminous voice orb that breathes and reacts live to audio, thinking, acting, and handover states.
-- **Zero API Key Required (ChatGPT Plan via Codex CLI):** Uses your existing `codex login` (Plus / Pro / Business) for both screen planning (`chatgpt:default` — GPT-6.3 Astra, GPT-6.1 Terra, GPT-6 Luna) and **hands-free Live Voice over Codex WebRTC `v3`**. Also supports OpenAI, Anthropic, Gemini, OpenRouter, and local Ollama models.
+- **Zero API Key Required (ChatGPT Plan via Codex CLI):** Uses your existing `codex login` (Plus / Pro / Business) for both screen planning (`chatgpt:default` — GPT-6.3 Astra, GPT-6.1 Terra, GPT-6 Luna) and **hands-free Live Voice over Codex WebRTC `v3`**. Also supports OpenAI, Anthropic, Gemini, OpenRouter, local Ollama, and a local adhRouter gateway.
 - **Fast & Smart by Default:** Pre-warms Codex at startup, reuses already-open browser/app windows instead of spawning duplicates, blocks blind multi-batch hallucinations so popups get fresh screenshots, and defaults to **Drive + Fast + YOLO mode**.
 - **Mid-Task Steering & Session Memory:** Remember earlier turns for natural follow-ups (*"scroll lagi"*, *"klik yang kedua"*), or type right into the bar mid-task to redirect Nimbus on the fly.
 - **"Your Mouse Wins" Handover:** Touching your physical mouse or keyboard pauses Nimbus immediately and shows a **You're in control · Resume / Stop** banner. Press **`Esc` ×2** anytime for an instant kill-switch.
@@ -93,7 +93,10 @@ Click the **Settings** sliders icon on the right of the bar → choose **Model**
 - `ChatGPT · GPT-6.3 Astra` *(default — smartest)*
 - `ChatGPT · GPT-6.1 Terra` *(fast computer-use model)*
 - `ChatGPT · GPT-6 Luna` *(ultra-fast for simple tasks)*
-- Or switch to OpenAI API, Anthropic Claude, Google Gemini, or local Ollama (`Optional API keys` inside Settings).
+- `adhRouter · cx/gpt-5.5-image` *(local OpenAI-compatible gateway)*
+- Or switch to OpenAI API, Anthropic Claude, Google Gemini, OpenRouter, local Ollama, or adhRouter (`Optional API keys` inside Settings).
+
+For adhRouter, start the local gateway on its usual port `20128`, then select the adhRouter model in Settings. The endpoint can be overridden with `FREEFALL_ADHROUTER_BASE_URL`, for example `http://127.0.0.1:20128/v1`.
 
 ---
 

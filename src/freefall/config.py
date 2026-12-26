@@ -31,6 +31,9 @@ DEFAULT_KEY_ENVS: dict[str, list[str]] = {
     "deepseek": ["DEEPSEEK_API_KEY"],
     "vercel": ["AI_GATEWAY_API_KEY"],
     "openai-compatible": ["OPENAI_COMPATIBLE_API_KEY"],
+    # Local adhRouter gateway. Most installs run without a key, but an
+    # authenticated instance can opt into ADHROUTER_API_KEY.
+    "adhrouter": ["ADHROUTER_API_KEY"],
     # Optional Bearer key for authenticated Ollama-compatible gateways (stock
     # local Ollama runs without one; public #1276, #1283). Only Ollama's own
     # variable: a key meant for another OpenAI-compatible server never goes
@@ -54,6 +57,7 @@ DEFAULT_BASE_URLS: dict[str, str] = {
     "lmstudio": "http://localhost:1234/v1",
     "vllm": "http://localhost:8000/v1",
     "openai-compatible": "http://localhost:8000/v1",
+    "adhrouter": "http://127.0.0.1:20128/v1",
     # Local Whisper server for speech-to-text (README: Voice that stays on your Mac). Loopback only:
     # audio/stt.py refuses any other host.
     "whisper-local": "http://127.0.0.1:8178/v1",

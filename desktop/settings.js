@@ -31,6 +31,7 @@ const els = {
   keyGemini: document.getElementById('key-gemini'),
   keyAnthropic: document.getElementById('key-anthropic'),
   keyOpenrouter: document.getElementById('key-openrouter'),
+  keyAdhrouter: document.getElementById('key-adhrouter'),
   updateStatus: document.getElementById('update-status'),
   btnUpdate: document.getElementById('btn-update'),
   btnQuit: document.getElementById('btn-quit'),
@@ -189,6 +190,7 @@ function applySync({ env, settings, voices }) {
     if (settings.has_gemini_api_key) els.keyGemini.placeholder = 'GEMINI_API_KEY (saved)';
     if (settings.has_anthropic_api_key) els.keyAnthropic.placeholder = 'ANTHROPIC_API_KEY (saved)';
     if (settings.has_openrouter_api_key) els.keyOpenrouter.placeholder = 'OPENROUTER_API_KEY (saved)';
+    if (settings.has_adhrouter_api_key) els.keyAdhrouter.placeholder = 'ADHROUTER_API_KEY (saved)';
   }
   if (voices !== undefined) {
     renderVoices(voices, settings ? settings.voice : '');
@@ -259,11 +261,13 @@ els.btnSave.addEventListener('click', () => {
   if (els.keyGemini.value.trim()) patch.gemini_api_key = els.keyGemini.value.trim();
   if (els.keyAnthropic.value.trim()) patch.anthropic_api_key = els.keyAnthropic.value.trim();
   if (els.keyOpenrouter.value.trim()) patch.openrouter_api_key = els.keyOpenrouter.value.trim();
+  if (els.keyAdhrouter.value.trim()) patch.adhrouter_api_key = els.keyAdhrouter.value.trim();
   window.nimbus.sendBarAction({ type: 'settings.update', data: patch });
   els.keyOpenai.value = '';
   els.keyGemini.value = '';
   els.keyAnthropic.value = '';
   els.keyOpenrouter.value = '';
+  els.keyAdhrouter.value = '';
   closeSettings();
 });
 

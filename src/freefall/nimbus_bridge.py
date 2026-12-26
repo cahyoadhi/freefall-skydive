@@ -81,6 +81,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "gemini_api_key": "",
     "anthropic_api_key": "",
     "openrouter_api_key": "",
+    "adhrouter_api_key": "",
 }
 MAX_HISTORY = 6
 
@@ -159,7 +160,7 @@ def save_ui_settings(data: dict[str, Any]) -> dict[str, Any]:
 
 def mask_settings(data: dict[str, Any]) -> dict[str, Any]:
     out = dict(data)
-    for k in ("openai_api_key", "gemini_api_key", "anthropic_api_key", "openrouter_api_key"):
+    for k in ("openai_api_key", "gemini_api_key", "anthropic_api_key", "openrouter_api_key", "adhrouter_api_key"):
         v = str(out.get(k) or "")
         out[f"has_{k}"] = bool(v)
         out[k] = ""
@@ -705,6 +706,8 @@ class NimbusBridge:
             cfg.anthropic_api_key = str(s["anthropic_api_key"])
         if s.get("openrouter_api_key"):
             cfg.openrouter_api_key = str(s["openrouter_api_key"])
+        if s.get("adhrouter_api_key"):
+            os.environ["ADHROUTER_API_KEY"] = str(s["adhrouter_api_key"])
         return cfg
 
     # ------------------------------------------------------------- confirmations
